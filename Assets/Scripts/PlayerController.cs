@@ -3,92 +3,123 @@ using UnityEngine;
 
 public class PlayerMove : MonoBehaviour
 {
-    public pathfinder pathfinder; // переменная для алгоритма поиска пути
-    public Camera camera; // переменная для камеры
-
-
+    public pathfinder pathfinder;
+    public Camera camera;
     public float playerSpeed = 10f;
     public float playerSize = 0.5f;
-    
+    public int clickFrames = 5;
+    public Terrain terrain;
+    public float groundOffset = 0.35f;
+    public Vector3 facingEuler = new Vector3(-90f, 0f, 0f);
+    public Animator animator;
+    public HouseAccess house;
+    public Collider[] raisedGround;
 
-
-    // технические локальные переменные
-    private int lastClickTime = 0;
-
-
-    // переменные для построения пути
-    public int clickFrames = 5; // максимальное время между кликами (в кадрах)
+    private static readonly int Moving = Animator.StringToHash("Moving");
+    private float lastClickTime = float.NegativeInfinity;
+    private Vector2 lastClickPosition;
     private List<Vector3> currentPath;
     private int pathIndex;
 
-
     private void Awake()
     {
-        pathfinder = Object.FindAnyObjectByType<pathfinder>();
+        if (pathfinder == null) pathfinder = GetComponent<pathfinder>();
+        if (pathfinder == null) pathfinder = FindAnyObjectByType<pathfinder>();
+        if (camera == null) camera = Camera.main;
     }
 
-    private void FixedUpdate() // основные функции которые не нужно крутить так часто
+    private void Update()
     {
+        if (Input.GetMouseButtonDown(0))
+            HandleClick(Input.mousePosition, Time.unscaledTime);
 
-        if (currentPath == null || pathIndex >= currentPath.Count) return;
+        // Пока есть точки маршрута, Animator проигрывает ходьбу. В конце возвращается к Idle.
+        bool moving = currentPath != null && pathIndex < currentPath.Count;
+        if (animator != null) animator.SetBool(Moving, moving);
+        if (!moving) return;
 
+        Vector3 start = transform.position;
         Vector3 target = currentPath[pathIndex];
-        // Y принудительно равен текущему — движение только по плоскости XZ
-        target.y = getDeepestPoint() + 0.35f;
-
-        transform.rotation = Quaternion.LookRotation(target - new Vector3(transform.position.x, target.y, transform.position.z)) * Quaternion.Euler(new Vector3(-90, 0, 0));
-
-        transform.position = Vector3.MoveTowards(
-            transform.position, target, playerSpeed * Time.deltaTime);
-
-        if (Vector3.Distance(transform.position, target) < 0.05f)
-            pathIndex++;
-
-
-        lastClickTime--;
-    }
-
-    void LateUpdate() // функции, которые нужно обрабатывать здесь и сейчас
-    {
-        if (Input.GetMouseButtonDown(0)) // ждем двойного клика и строем путь к месту клика
+        // Двигаемся по XZ, а высоту берём с поверхности под котом после каждого шага.
+        target.y = start.y;
+        Vector3 direction = target - start;
+        if (direction.sqrMagnitude > 0.0001f)
         {
-            if (lastClickTime > 0)
-            {
-                currentPath = pathfinder.FindPath(transform.position, getMouseClickPossition());
-
-                pathIndex = 0;
-                lastClickTime = -1;
-            }
-
-            lastClickTime = clickFrames;
+            Quaternion facing = Quaternion.LookRotation(direction) * Quaternion.Euler(facingEuler);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, facing, 720f * Time.deltaTime);
         }
-        
+
+        Vector3 step = Vector3.MoveTowards(start, target, playerSpeed * Time.deltaTime);
+        if ((step - target).sqrMagnitude <= 0.0004f) pathIndex++;
+        step.y = GroundHeight(step);
+        transform.position = step;
     }
 
-    Vector3 getMouseClickPossition() // получает точку, куда нажал игрок (сталкивается только с объектами с тэгом ground)
+    private void HandleClick(Vector2 position, float time)
     {
-        Ray ray = camera.ScreenPointToRay(Input.mousePosition);
-        RaycastHit[] hits = Physics.RaycastAll(ray, Mathf.Infinity);
-
-        foreach (RaycastHit hit in hits) {
-            if (hit.collider.CompareTag("Ground"))
-            {
-                
-                return hit.point;
-            }
-        }
-        
-        return transform.position;
-    }
-
-    float getDeepestPoint()
-    {
-        RaycastHit hit;
-        if (Physics.Raycast(transform.position, Vector3.down, out hit, Mathf.Infinity))
+        // Переводим старую настройку в кадрах физики в секунды. Оба клика должны быть рядом на экране.
+        float doubleClickWindow = Mathf.Max(1, clickFrames) * Time.fixedDeltaTime;
+        bool doubleClick = time - lastClickTime <= doubleClickWindow &&
+            (position - lastClickPosition).sqrMagnitude <= 24f * 24f;
+        if (doubleClick)
         {
-            return hit.point.y;
+            lastClickTime = float.NegativeInfinity;
+            if (camera != null &&
+                Physics.Raycast(camera.ScreenPointToRay(position), out var hit, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                // Клик по двери ведёт к заданной точке внутри дома, клик по земле — к точке попадания луча.
+                if (house != null && house.TryGetEntrance(hit.collider, out var entrance))
+                    TryMoveTo(entrance);
+                else if (hit.collider.CompareTag("Ground"))
+                    TryMoveTo(hit.point);
+            }
+            return;
+        }
+        lastClickTime = time;
+        lastClickPosition = position;
+    }
+
+    public bool TryMoveTo(Vector3 destination)
+    {
+        var path = pathfinder != null ? pathfinder.FindPath(transform.position, destination) : null;
+        if (path == null || path.Count == 0) return false;
+        currentPath = path;
+        pathIndex = 0;
+        return true;
+    }
+
+    private float GroundHeight(Vector3 point)
+    {
+        if (terrain != null)
+        {
+            // Берём самую высокую опору под котом среди земли, пола и прохода по ступенькам.
+            float surfaceY = terrain.transform.position.y + terrain.SampleHeight(point);
+            if (raisedGround != null)
+            {
+                foreach (var surface in raisedGround)
+                {
+                    if (surface == null || !surface.enabled) continue;
+                    Bounds bounds = surface.bounds;
+                    if (point.x < bounds.min.x || point.x > bounds.max.x ||
+                        point.z < bounds.min.z || point.z > bounds.max.z) continue;
+                    var ray = new Ray(new Vector3(point.x, bounds.max.y + 1f, point.z), Vector3.down);
+                    if (surface.Raycast(ray, out var ground, bounds.size.y + 2f))
+                        surfaceY = Mathf.Max(surfaceY, ground.point.y);
+                }
+            }
+            return surfaceY + groundOffset;
         }
 
-        return transform.position.y;
+        RaycastHit[] hits = Physics.RaycastAll(point + Vector3.up * 2f, Vector3.down,
+            Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float height = point.y;
+        float nearest = float.PositiveInfinity;
+        foreach (var hit in hits)
+        {
+            if (!hit.collider.CompareTag("Ground") || hit.distance >= nearest) continue;
+            nearest = hit.distance;
+            height = hit.point.y + groundOffset;
+        }
+        return height;
     }
 }

@@ -8,68 +8,46 @@ public class BuildingsInteracting : MonoBehaviour
 
     private Outline currentOutline;
 
-    void LateUpdate()
+    private void LateUpdate()
     {
-        GameObject target = GetClickableObject();
-
-        // Вызываем ВСЕГДА, даже если target == null, чтобы снимать подсветку
-        HandleHighlight(target);
-
-        if (target != null)
-        {
-            if (Physics.CheckSphere(transform.position, clickableDistance))
-            {
-                if (Input.GetMouseButtonDown(1))
-                {
-                    Destroy(target);
-                }
-            }
-        }
+        if (camera == null) return;
+        HandlePointer(camera.ScreenPointToRay(Input.mousePosition), Input.GetMouseButtonDown(1));
     }
 
-    private void HandleHighlight(GameObject target)
+    private void HandlePointer(Ray ray, bool clicked)
     {
-        // Ищем Outline на объекте или его дочерних объектах
-        Outline newOutline = target != null ? target.GetComponentInParent<Outline>() : null;
-        if (newOutline == null && target != null)
-        {
-            newOutline = target.GetComponentInChildren<Outline>();
-        }
-
-        if (newOutline == currentOutline)
-            return;
-
-        if (currentOutline != null)
-        {
-            currentOutline.enabled = false;
-        }
-
-        currentOutline = newOutline;
-
-        if (currentOutline != null)
-        {
-            currentOutline.OutlineColor = Color.white;
-            currentOutline.OutlineWidth = outlineWidth;
-            currentOutline.enabled = true;
-            Debug.Log("Подсветили: " + target.name);
-        }
+        var target = GetNearbyTarget(ray);
+        SetHighlight(target);
+        // Тестовый подбор по ПКМ только убирает предмет со сцены.
+        if (target != null && clicked)
+            Destroy(target.gameObject);
     }
 
-    private GameObject GetClickableObject()
+    private Collider GetNearbyTarget(Ray ray)
     {
-        if (camera == null) return null;
+        // Учитываем первое попадание луча, чтобы предмет за стеной не подсвечивался.
+        if (!Physics.Raycast(ray, out var hit, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+            !hit.collider.CompareTag("Clickable"))
+            return null;
 
-        Ray ray = camera.ScreenPointToRay(Input.mousePosition);
-        RaycastHit[] hits = Physics.RaycastAll(ray, Mathf.Infinity);
-
-        foreach (RaycastHit hit in hits)
-        {
-            if (hit.collider.CompareTag("Clickable"))
-            {
-                return hit.collider.gameObject;
-            }
-        }
-
-        return null;
+        // Проверяем расстояние до ближайшей точки на коллайдере выбранного предмета.
+        Vector3 origin = transform.position;
+        Vector3 difference = hit.collider.ClosestPoint(origin) - origin;
+        return difference.sqrMagnitude <= clickableDistance * clickableDistance ? hit.collider : null;
     }
+
+    private void SetHighlight(Collider target)
+    {
+        Outline outline = target != null ? target.GetComponentInParent<Outline>() : null;
+        if (outline == null && target != null) outline = target.GetComponentInChildren<Outline>();
+        if (outline == currentOutline) return;
+        if (currentOutline != null) currentOutline.enabled = false;
+        currentOutline = outline;
+        if (currentOutline == null) return;
+        currentOutline.OutlineColor = Color.white;
+        currentOutline.OutlineWidth = outlineWidth;
+        currentOutline.enabled = true;
+    }
+
+    private void OnDisable() => SetHighlight(null);
 }

@@ -1,118 +1,118 @@
 using System.Collections.Generic;
+using Unity.AI.Navigation;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class pathfinder : MonoBehaviour
 {
-    
-    public float checkRadius = 5;     // радиус проверки (размер юнита)
-    public float minAvoidDistance = 2f;     // насколько далеко пробуем обойти
+    public float checkRadius = 5f;
+    public float minAvoidDistance = 2f;
     public float maxAvoidDistance = 2f;
     public int maxSteps = 10;
     public LayerMask obstacleMask;
+    public NavMeshSurface navigationSurface;
 
+    private void Start()
+    {
+        // Если навигационная сетка не запечена в редакторе, строим её при запуске сцены.
+        if (navigationSurface != null && navigationSurface.navMeshData == null)
+            navigationSurface.BuildNavMesh();
+    }
 
     public List<Vector3> FindPath(Vector3 from, Vector3 to)
     {
-        var path = new List<Vector3>();
+        if (navigationSurface != null) return FindOnNavMesh(from, to);
+        // В сценах без NavMeshSurface используем обход через проверки коллайдеров.
+        return FindWithPhysics(from, to);
+    }
 
-        if (Physics.CheckSphere(to, checkRadius , obstacleMask)) // проверяем тыкнул ли игрок в стену
-        {
+    private List<Vector3> FindOnNavMesh(Vector3 from, Vector3 to)
+    {
+        var filter = new NavMeshQueryFilter { agentTypeID = navigationSurface.agentTypeID, areaMask = NavMesh.AllAreas };
+        // Привязываем начало и цель к ближайшим точкам на навигационной сетке.
+        if (!NavMesh.SamplePosition(from, out var start, 1f, filter) ||
+            !NavMesh.SamplePosition(to, out var goal, 1f, filter))
+            return null;
+
+        // Принимаем только полный маршрут, чтобы кот не останавливался на полпути к недоступной цели.
+        var route = new NavMeshPath();
+        if (!NavMesh.CalculatePath(start.position, goal.position, filter, route) ||
+            route.status != NavMeshPathStatus.PathComplete)
+            return null;
+
+        var path = new List<Vector3>(route.corners);
+        if (path.Count > 1 && FlatDistanceSquared(from, path[0]) < 0.01f) path.RemoveAt(0);
+        return path;
+    }
+
+    private List<Vector3> FindWithPhysics(Vector3 from, Vector3 to)
+    {
+        if (Physics.CheckSphere(to, checkRadius, obstacleMask))
             to = fixPossition(from, to, 0.1f);
-        }
-        
-        Vector3 current = from;
 
-        for (float avoidDistance = minAvoidDistance; avoidDistance <= maxAvoidDistance; avoidDistance += minAvoidDistance)
+        from.y = to.y;
+        var path = new List<Vector3>();
+        float minDistance = Mathf.Max(0.05f, minAvoidDistance);
+        for (float distance = minDistance; distance <= maxAvoidDistance; distance += minDistance)
         {
+            Vector3 current = from;
+            path.Clear();
             for (int step = 0; step < maxSteps; step++)
             {
-                // Прямой путь до цели свободен — закончили
                 if (IsClear(current, to))
                 {
                     path.Add(to);
                     return path;
                 }
-
-                
-                Vector3? detour = FindDetour(current, to, avoidDistance);
-                
-                if (detour == null)
-                {
-                    //Debug.LogWarning($"Обход не найден на шаге {step} из {current}");
-                    // return null;
-                    break;
-                }
-
-                path.Add(detour.Value);
-                current = detour.Value;
+                var waypoint = FindDetour(current, to, distance, path);
+                if (!waypoint.HasValue) break;
+                current = waypoint.Value;
+                path.Add(current);
             }
-            path.Clear();
         }
-
-        Debug.LogWarning("Слишком много шагов обхода — путь не найден");
-        return null;
+        return IsClear(from, to) ? new List<Vector3> { to } : null;
     }
 
-    private Vector3? FindDetour(Vector3 from, Vector3 to, float avoidDistance)
+    private Vector3? FindDetour(Vector3 from, Vector3 to, float distance, List<Vector3> path)
     {
-        Vector3 dir = (to - from).normalized;
-        
-        for (float angle = 15f; angle <= 330f; angle += 5f)
+        // Ищем свободную точку обхода по обе стороны от направления к цели.
+        Vector3 direction = (to - from).normalized;
+        for (int angle = 15; angle <= 180; angle += 5)
         {
-            foreach (float sign in new[] { 1f, -1f })
-            {
-                Vector3 rotated = Quaternion.Euler(0, angle * sign, 0) * dir;
-                Vector3 wp = from + rotated * avoidDistance;
-                wp.y = from.y;
-                if (IsClear(from, wp))
-                    return wp;
-            }
+            Vector3 left = from + Quaternion.Euler(0, -angle, 0) * direction * distance;
+            if (IsNewWaypoint(left, path) && IsClear(from, left)) return left;
+            Vector3 right = from + Quaternion.Euler(0, angle, 0) * direction * distance;
+            if (IsNewWaypoint(right, path) && IsClear(from, right)) return right;
         }
-
         return null;
-
     }
 
-   
-    private bool IsClear(Vector3 a, Vector3 b) // проверяет свободен ли путь
+    private static bool IsNewWaypoint(Vector3 waypoint, List<Vector3> path)
+        => !path.Exists(p => FlatDistanceSquared(p, waypoint) < 0.01f);
+
+    private bool IsClear(Vector3 from, Vector3 to)
     {
-        Vector3 dir = b - a;
-        float dist = new Vector2(dir.x, dir.z).magnitude;
-        if (dist < 0.01f) return true;
-
-
-        return !Physics.SphereCast(
-            a + Vector3.up * 0.5f,
-            checkRadius,
-            new Vector3(dir.x, 0, dir.z).normalized,
-            out _,
-            dist,
-            obstacleMask);
+        Vector3 direction = to - from;
+        direction.y = 0f;
+        float distance = direction.magnitude;
+        return distance < 0.01f || !Physics.SphereCast(from + Vector3.up * 0.5f,
+            checkRadius, direction / distance, out _, distance, obstacleMask, QueryTriggerInteraction.Ignore);
     }
 
-    public Vector3 fixPossition(Vector3 from, Vector3 to, float stepSize) // пытаемся достать точку из стены
-    {        
-        
-        float currentDistance = 0;
-        Vector3 currentPossition = to;
-
+    public Vector3 fixPossition(Vector3 from, Vector3 to, float stepSize)
+    {
         from.y = to.y;
+        float distance = Vector3.Distance(from, to);
         Vector3 direction = (from - to).normalized;
-
-        float distance = Vector3.Distance(to, from);
-
-        while (currentDistance <= distance)
+        float step = Mathf.Max(stepSize, 0.01f);
+        for (float travelled = 0f; travelled < distance; travelled += step)
         {
-            if (!Physics.CheckSphere(currentPossition, checkRadius, obstacleMask))
-            {
-                return currentPossition;
-            }
-
-            currentPossition =  to + currentDistance * direction;
-            currentDistance += stepSize;
+            Vector3 candidate = to + direction * travelled;
+            if (!Physics.CheckSphere(candidate, checkRadius, obstacleMask)) return candidate;
         }
-
-        Debug.LogWarning("точка в стене, но другая не найдена");
         return from;
     }
+
+    private static float FlatDistanceSquared(Vector3 a, Vector3 b)
+        => (a.x-b.x) * (a.x-b.x) + (a.z-b.z) * (a.z-b.z);
 }
