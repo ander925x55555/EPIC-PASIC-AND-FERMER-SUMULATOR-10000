@@ -177,48 +177,66 @@ public class Outline : MonoBehaviour {
     }
   }
 
-  void LoadSmoothNormals() {
+    void LoadSmoothNormals()
+    {
+        if (bakeKeys == null || bakeValues == null || registeredMeshes == null)
+        {
+            return;
+        }
 
-    // Retrieve or generate smooth normals
-    foreach (var meshFilter in GetComponentsInChildren<MeshFilter>()) {
+        // Retrieve or generate smooth normals
+        foreach (var meshFilter in GetComponentsInChildren<MeshFilter>())
+        {
+            if (meshFilter == null || meshFilter.sharedMesh == null)
+            {
+                continue;
+            }
 
-      // Skip if smooth normals have already been adopted
-      if (!registeredMeshes.Add(meshFilter.sharedMesh)) {
-        continue;
-      }
+            // Проверяем, что у меша вообще есть вершины (после компиляции буфер может быть пуст)
+            if (meshFilter.sharedMesh.vertexCount == 0)
+            {
+                continue;
+            }
 
-      // Retrieve or generate smooth normals
-      var index = bakeKeys.IndexOf(meshFilter.sharedMesh);
-      var smoothNormals = (index >= 0) ? bakeValues[index].data : SmoothNormals(meshFilter.sharedMesh);
+            // Skip if smooth normals have already been adopted
+            if (!registeredMeshes.Add(meshFilter.sharedMesh))
+            {
+                continue;
+            }
 
-      // Store smooth normals in UV3
-      meshFilter.sharedMesh.SetUVs(3, smoothNormals);
+            // Retrieve or generate smooth normals
+            var index = bakeKeys.IndexOf(meshFilter.sharedMesh);
+            List<Vector3> smoothNormals = null;
 
-      // Combine submeshes
-      var renderer = meshFilter.GetComponent<Renderer>();
+            if (index >= 0 && index < bakeValues.Count && bakeValues[index] != null && bakeValues[index].data != null && bakeValues[index].data.Count > 0)
+            {
+                smoothNormals = bakeValues[index].data;
+            }
+            else
+            {
+                smoothNormals = SmoothNormals(meshFilter.sharedMesh);
+            }
 
-      if (renderer != null) {
-        CombineSubmeshes(meshFilter.sharedMesh, renderer.sharedMaterials);
-      }
+            // Если нормали не удалось получить — пропускаем кадр
+            if (smoothNormals == null || smoothNormals.Count == 0)
+            {
+                continue;
+            }
+
+            // Store smooth normals in UV4
+            meshFilter.sharedMesh.SetUVs(3, smoothNormals);
+
+            // Combine submeshes
+            var renderer = meshFilter.GetComponent<Renderer>();
+
+            if (renderer != null)
+            {
+                CombineSubmeshes(meshFilter.sharedMesh, renderer.sharedMaterials);
+            }
+        }
     }
 
-    // Clear UV3 on skinned mesh renderers
-    foreach (var skinnedMeshRenderer in GetComponentsInChildren<SkinnedMeshRenderer>()) {
-
-      // Skip if UV3 has already been reset
-      if (!registeredMeshes.Add(skinnedMeshRenderer.sharedMesh)) {
-        continue;
-      }
-
-      // Clear UV3
-      skinnedMeshRenderer.sharedMesh.uv4 = new Vector2[skinnedMeshRenderer.sharedMesh.vertexCount];
-
-      // Combine submeshes
-      CombineSubmeshes(skinnedMeshRenderer.sharedMesh, skinnedMeshRenderer.sharedMaterials);
-    }
-  }
-
-  List<Vector3> SmoothNormals(Mesh mesh) {
+    List<Vector3> SmoothNormals(Mesh mesh) {
 
     // Group vertices by location
     var groups = mesh.vertices.Select((vertex, index) => new KeyValuePair<Vector3, int>(vertex, index)).GroupBy(pair => pair.Key);

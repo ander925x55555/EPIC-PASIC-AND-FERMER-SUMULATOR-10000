@@ -62,7 +62,7 @@ public class PlayerMove : MonoBehaviour
         bool doubleClick = time - lastClickTime <= doubleClickWindow &&
             (position - lastClickPosition).sqrMagnitude <= 24f * 24f;
         if (doubleClick)
-        {
+       {
             lastClickTime = float.NegativeInfinity;
             if (camera != null &&
                 Physics.Raycast(camera.ScreenPointToRay(position), out var hit, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

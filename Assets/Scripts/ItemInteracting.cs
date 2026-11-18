@@ -20,20 +20,27 @@ public class BuildingsInteracting : MonoBehaviour
         SetHighlight(target);
         // Тестовый подбор по ПКМ только убирает предмет со сцены.
         if (target != null && clicked)
-            Destroy(target.gameObject);
+            TryInteract(target.gameObject);
     }
 
     private Collider GetNearbyTarget(Ray ray)
     {
-        // Учитываем первое попадание луча, чтобы предмет за стеной не подсвечивался.
-        if (!Physics.Raycast(ray, out var hit, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-            !hit.collider.CompareTag("Clickable"))
-            return null;
+        var hits = Physics.RaycastAll(ray, Mathf.Infinity,
+                                      Physics.DefaultRaycastLayers,
+                                      QueryTriggerInteraction.Collide);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
-        // Проверяем расстояние до ближайшей точки на коллайдере выбранного предмета.
         Vector3 origin = transform.position;
-        Vector3 difference = hit.collider.ClosestPoint(origin) - origin;
-        return difference.sqrMagnitude <= clickableDistance * clickableDistance ? hit.collider : null;
+
+        foreach (var hit in hits)
+        {
+            if (!hit.collider.CompareTag("Clickable")) continue;
+
+            Vector3 diff = hit.collider.ClosestPoint(origin) - origin;
+            if (diff.sqrMagnitude <= clickableDistance * clickableDistance)
+                return hit.collider;
+        }
+        return null;
     }
 
     private void SetHighlight(Collider target)
@@ -50,4 +57,14 @@ public class BuildingsInteracting : MonoBehaviour
     }
 
     private void OnDisable() => SetHighlight(null);
+
+    private void TryInteract(GameObject obj)
+    {
+        if (obj == null) return;
+
+        if (obj.TryGetComponent<InteractableObject>(out var target))
+        {
+            target.Interact(gameObject);
+        }
+    }
 }
