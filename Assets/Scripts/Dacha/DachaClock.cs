@@ -1,0 +1,146 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public sealed class DachaClock : MonoBehaviour
+{
+    private static readonly int SkyExposure = Shader.PropertyToID("_Exposure");
+    private static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
+    private static readonly Color Moonlight = new Color32(149, 176, 249, 255);
+    private static readonly Color Sunset = new Color32(255, 182, 122, 255);
+    private const int Sunrise = 6 * 60;
+    private const int SunsetHour = 20 * 60;
+
+    [SerializeField] private Light sunlight;
+    [SerializeField, Min(5f)] private float daylightSeconds = 240;
+    [SerializeField, Min(5f)] private float nightSeconds = 60;
+    [SerializeField, Min(0f)] private float transitionSeconds = 12;
+
+    public int DayNumber => 1 + (int)(elapsed / CycleLength);
+    public bool IsNight => CycleTime >= daylightSeconds;
+    public int MinutesOfDay
+    {
+        get
+        {
+            float phase = CycleTime;
+            // Короткий реальный цикл отображаем на часах как сутки с переходом через полночь.
+            float minutes = IsNight
+                ? Mathf.Lerp(SunsetHour, 24 * 60 + Sunrise, (phase - daylightSeconds) / nightSeconds)
+                : Mathf.Lerp(Sunrise, SunsetHour, phase / daylightSeconds);
+            return Mathf.FloorToInt(minutes) % (24 * 60);
+        }
+    }
+
+    private float CycleLength => daylightSeconds + nightSeconds;
+    private float CycleTime => (float)(elapsed % CycleLength);
+
+    private readonly List<ParticleSystem> swarms = new List<ParticleSystem>();
+    private Material originalSky, sky;
+    private Color originalSunColor, originalSkyColor;
+    private Quaternion originalSunRotation;
+    private float originalSunIntensity, originalAmbient, originalExposure;
+    private bool running, lastNight;
+    private double elapsed;
+
+    private void OnEnable()
+    {
+        originalAmbient = RenderSettings.ambientIntensity;
+        if (sunlight != null)
+        {
+            originalSunColor = sunlight.color;
+            originalSunRotation = sunlight.transform.rotation;
+            originalSunIntensity = sunlight.intensity;
+        }
+
+        originalSky = RenderSettings.skybox;
+        if (originalSky != null && originalSky.HasProperty(SkyExposure))
+        {
+            sky = new Material(originalSky) { name = "Небо дачи" };
+            originalExposure = sky.GetFloat(SkyExposure);
+            if (sky.HasProperty(SkyTint)) originalSkyColor = sky.GetColor(SkyTint);
+            RenderSettings.skybox = sky;
+        }
+
+        lastNight = IsNight;
+        ApplyLighting();
+    }
+
+    // Время запускается после выбора первых цветов, чтобы меню не отнимало часть дня.
+    internal void Begin() => running = true;
+
+    internal void RegisterSwarm(Transform root)
+    {
+        foreach (var swarm in root.GetComponentsInChildren<ParticleSystem>())
+        {
+            if (swarms.Contains(swarm)) continue;
+            swarms.Add(swarm);
+            if (IsNight) SetSwarmActive(swarm, false);
+        }
+    }
+
+    private void Update()
+    {
+        if (!running) return;
+        elapsed += Time.deltaTime;
+        ApplyLighting();
+        if (IsNight == lastNight) return;
+        lastNight = IsNight;
+        // Фоновый рой прячется на ночь. Пчёлы-сборщицы заканчивают начатый рейс сами.
+        for (int i = swarms.Count - 1; i >= 0; i--)
+        {
+            if (swarms[i] == null) swarms.RemoveAt(i);
+            else SetSwarmActive(swarms[i], !lastNight);
+        }
+    }
+
+    private void ApplyLighting()
+    {
+        float phase = CycleTime;
+        float transition = Mathf.Min(transitionSeconds, Mathf.Min(nightSeconds, daylightSeconds) * .45f);
+        float daylight = IsNight ? 0 : 1;
+        if (transition > 0)
+        {
+            // Последние секунды ночи постепенно переходят в тот же свет, с которого начинается день.
+            daylight = IsNight
+                ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(CycleLength - transition, CycleLength, phase))
+                : Mathf.SmoothStep(1, 0, Mathf.InverseLerp(daylightSeconds - transition, daylightSeconds, phase));
+        }
+
+        if (sunlight != null)
+        {
+            float warmth = IsNight ? .18f : .48f;
+            Color tint = Color.Lerp(Moonlight, originalSunColor, daylight);
+            sunlight.color = Color.Lerp(tint, Sunset, Mathf.Sin(Mathf.PI * daylight) * warmth);
+            sunlight.intensity = originalSunIntensity * Mathf.Lerp(.23f, 1, daylight);
+            float angle = 14f * Mathf.Sin(2 * Mathf.PI * phase / CycleLength);
+            sunlight.transform.rotation = Quaternion.AngleAxis(angle, Vector3.up) * originalSunRotation;
+        }
+        RenderSettings.ambientIntensity = originalAmbient * Mathf.Lerp(.42f, 1, daylight);
+
+        if (sky == null) return;
+        sky.SetFloat(SkyExposure, originalExposure * Mathf.Lerp(.34f, 1, daylight));
+        if (sky.HasProperty(SkyTint))
+            sky.SetColor(SkyTint, Color.Lerp(new Color(.28f, .34f, .56f), originalSkyColor, daylight));
+    }
+
+    private static void SetSwarmActive(ParticleSystem swarm, bool active)
+    {
+        if (!swarm.gameObject.activeInHierarchy) return;
+        if (active) swarm.Play(false);
+        else swarm.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
+
+    private void OnDisable()
+    {
+        if (sunlight != null)
+        {
+            sunlight.color = originalSunColor;
+            sunlight.intensity = originalSunIntensity;
+            sunlight.transform.rotation = originalSunRotation;
+        }
+        RenderSettings.ambientIntensity = originalAmbient;
+        if (sky == null) return;
+        if (RenderSettings.skybox == sky) RenderSettings.skybox = originalSky;
+        Destroy(sky);
+        sky = null;
+    }
+}
