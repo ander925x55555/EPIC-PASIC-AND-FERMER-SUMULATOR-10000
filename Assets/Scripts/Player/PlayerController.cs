@@ -139,7 +139,14 @@ public class PlayerMove : MonoBehaviour
         return true;
     }
 
-    internal void ShowFeedback(string message) => tutorial?.ShowFeedback(message);
+    internal void StopMoving()
+    {
+        currentPath = null;
+        onArrival = null;
+        lastClickTime = float.NegativeInfinity;
+    }
+
+    internal void ShowFeedback(string heading, string message) => tutorial?.ShowFeedback(heading, message);
 
     private static float DistanceTo(Bounds target, Vector3 point)
     {

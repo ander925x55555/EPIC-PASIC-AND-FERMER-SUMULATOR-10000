@@ -24,6 +24,7 @@ public sealed class DachaBuilder : MonoBehaviour
     private float groundOffset;
     private Action finished;
     private bool showPlot;
+    private bool moving;
     private MeshFilter[] previewMeshes;
     private GameObject guides;
     private LineRenderer outline;
@@ -45,12 +46,14 @@ public sealed class DachaBuilder : MonoBehaviour
         BuildCellMask();
     }
 
-    public void Begin(Transform objectRoot, Transform groundAnchor, Vector2 footprint, Action onPlaced)
+    public void Begin(Transform objectRoot, Transform groundAnchor, Vector2 footprint, Action onPlaced,
+        bool moveExisting = false)
     {
         item = objectRoot;
         anchor = groundAnchor;
         halfSize = footprint * .5f;
         finished = onPlaced;
+        moving = moveExisting;
         startCenter = anchor.position;
         groundOffset = anchor.position.y - GroundY(anchor.position);
         previewMeshes = item.GetComponentsInChildren<MeshFilter>(true);
@@ -103,10 +106,12 @@ public sealed class DachaBuilder : MonoBehaviour
         center.y = GroundY(center) + groundOffset;
         bool valid = CanPlace(center);
         ShowOutline(center, valid);
-        PlacementHint = valid ? "ЛКМ — поставить" : "Здесь мало свободного места";
+        PlacementHint = valid ? (moving ? "ЛКМ — переместить" : "ЛКМ — поставить")
+            : "Здесь мало свободного места";
         if (valid)
         {
-            DrawPreview(center - startCenter);
+            Vector3 offset = center - startCenter;
+            if (!moving || offset.sqrMagnitude > .0001f) DrawPreview(offset);
             if (Time.frameCount != lastPlacementFrame && Input.GetMouseButtonDown(0)) Place(center);
         }
     }
@@ -129,7 +134,11 @@ public sealed class DachaBuilder : MonoBehaviour
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         if (count == overlaps.Length) return false;
         for (int i = 0; i < count; i++)
-            if (overlaps[i] != ground) return false;
+        {
+            var collider = overlaps[i];
+            // При переносе исходная постройка остаётся на месте до подтверждения.
+            if (collider != ground && (!moving || !collider.transform.IsChildOf(item))) return false;
+        }
         return true;
     }
 
@@ -143,7 +152,18 @@ public sealed class DachaBuilder : MonoBehaviour
     private void Place(Vector3 center)
     {
         item.position += center - anchor.position;
-        // Вырезаем занятую область в навигации, которая была построена для пустого участка.
+        if (!moving) AddNavigationObstacle(center);
+        item.gameObject.SetActive(true);
+        Physics.SyncTransforms();
+
+        var onPlaced = finished;
+        ClearPlacement();
+        onPlaced?.Invoke();
+    }
+
+    private void AddNavigationObstacle(Vector3 center)
+    {
+        // При переносе существующее препятствие следует за своей постройкой.
         var blocker = new GameObject("Препятствие для навигации");
         blocker.transform.position = center;
         blocker.transform.SetParent(item, true);
@@ -153,17 +173,12 @@ public sealed class DachaBuilder : MonoBehaviour
         obstacle.size = new Vector3(2 * halfSize.x, 1f, 2 * halfSize.y);
         obstacle.carving = true;
         obstacle.carveOnlyStationary = false;
-        item.gameObject.SetActive(true);
-        Physics.SyncTransforms();
-
-        var onPlaced = finished;
-        ClearPlacement();
-        onPlaced?.Invoke();
     }
 
     private void ClearPlacement()
     {
         item = anchor = null;
+        moving = false;
         previewMeshes = null;
         finished = null;
         lastPlacementFrame = Time.frameCount;
@@ -290,7 +305,7 @@ public sealed class DachaBuilder : MonoBehaviour
 
     private void DrawPreview(Vector3 offset)
     {
-        // Рисуем меши предпросмотра, пока сам объект выключен и его коллайдеры не мешают установке.
+        // Предпросмотр рисует копию мешей, не меняя позицию и состояние объекта.
         var translation = Matrix4x4.Translate(offset);
         foreach (var filter in previewMeshes)
         {

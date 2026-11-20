@@ -39,7 +39,7 @@ public sealed class DachaShed : MonoBehaviour, IInteractable
         var player = interactor.GetComponent<PlayerMove>();
         var carry = interactor.GetComponent<HoneycombCarry>();
         if (!player.TryApproach(new Bounds(entrance.position, Vector3.zero), () => Deposit(carry), .95f))
-            player.ShowFeedback("К сараю нет прохода.");
+            player.ShowFeedback("Склад сарая", "К сараю нет прохода.");
     }
 
     private void Deposit(HoneycombCarry carry)
