@@ -14,12 +14,6 @@ public sealed class DachaClock : MonoBehaviour
     [SerializeField, Min(5f)] private float daylightSeconds = 240;
     [SerializeField, Min(5f)] private float nightSeconds = 60;
     [SerializeField, Min(0f)] private float transitionSeconds = 12;
-    private MusicManager music; // Убрали SerializeField, теперь ссылка скрыта от инспектора
-     private void Awake()
-    {
-        // сам ищет MusicManager на сцене при запуске
-        music = FindAnyObjectByType<MusicManager>();
-    }
 
     public int DayNumber => 1 + (int)(elapsed / CycleLength);
     public bool IsNight => CycleTime >= daylightSeconds;
@@ -71,10 +65,7 @@ public sealed class DachaClock : MonoBehaviour
     }
 
     // Время запускается после выбора первых цветов, чтобы меню не отнимало часть дня.
-    internal void Begin()
-    {
-        running = true;
-    }
+    internal void Begin() => running = true;
 
     internal void RegisterSwarm(Transform root)
     {
@@ -91,16 +82,6 @@ public sealed class DachaClock : MonoBehaviour
         if (!running) return;
         elapsed += Time.deltaTime;
         ApplyLighting();
-        var allSwarms = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
-        foreach (var s in allSwarms)
-        {
-            // Если это пчелы (у тебя на них висит ParticleSystem) и их нет в списке
-            if (!swarms.Contains(s))
-            {
-                // Регистрируем их
-                RegisterSwarm(s.transform);
-            }
-        }
         if (IsNight == lastNight) return;
         lastNight = IsNight;
         // Фоновый рой прячется на ночь. Пчёлы-сборщицы заканчивают начатый рейс сами.
@@ -123,7 +104,7 @@ public sealed class DachaClock : MonoBehaviour
                 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(CycleLength - transition, CycleLength, phase))
                 : Mathf.SmoothStep(1, 0, Mathf.InverseLerp(daylightSeconds - transition, daylightSeconds, phase));
         }
-        if (music != null) music.SetDaylight(daylight);
+
         if (sunlight != null)
         {
             float warmth = IsNight ? .18f : .48f;
@@ -144,30 +125,8 @@ public sealed class DachaClock : MonoBehaviour
     private static void SetSwarmActive(ParticleSystem swarm, bool active)
     {
         if (!swarm.gameObject.activeInHierarchy) return;
-
-        // Управляем частицами (как было раньше)
         if (active) swarm.Play(false);
         else swarm.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-        // Управляем звуком пчел (сам в шоке)
-        // Ищем AudioSource на этом объекте или его детях
-        AudioSource audio = swarm.GetComponent<AudioSource>();
-        if (audio == null) audio = swarm.GetComponentInChildren<AudioSource>();
-
-        if (audio != null)
-        {
-            if (active)
-            {
-                // Плавно включаем звук, чтобы не было резкого "ВЖЖЖ, АААААА, ВЬЕТНАААААМ"
-                // просто резко включать — audio.Play();
-                if (!audio.isPlaying) audio.Play();
-            }
-            else
-            {
-                // Резко выключаем или ставим на паузу
-                audio.Stop();
-            }
-        }
     }
 
     private void OnDisable()
