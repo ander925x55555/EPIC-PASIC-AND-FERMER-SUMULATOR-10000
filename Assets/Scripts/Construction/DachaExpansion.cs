@@ -19,6 +19,9 @@ internal sealed class DachaExpansion
     public bool IsOpen { get; private set; }
     public DachaMarket.Product Selection { get; private set; }
     public bool IsPlanting => Selection?.Kind == DachaMarket.Supply.Seeds;
+    public bool IsMoving { get; private set; }
+    public string MoveHeading { get; private set; }
+    public bool IsChoosingMove => IsMoving && !builder.IsBuilding;
 
     public DachaExpansion(DachaBuilder builder, ApiaryHud hud, HoneyHive[] templates, DachaClock clock)
     {
@@ -57,13 +60,37 @@ internal sealed class DachaExpansion
 
     public void CancelSelection()
     {
+        if (IsMoving || pendingObject != null) builder.Cancel();
         if (pendingObject != null)
         {
-            builder.Cancel();
             Object.Destroy(pendingObject);
             pendingObject = null;
         }
         Selection = null;
+        IsMoving = false;
+        MoveHeading = null;
+    }
+
+    public void BeginMove()
+    {
+        if (!IsOpen) return;
+        CancelSelection();
+        IsMoving = true;
+        MoveHeading = "Выбери постройку";
+    }
+
+    public bool TryChooseMove(Collider target)
+    {
+        if (!IsMoving || builder.IsBuilding || target == null) return false;
+        var hive = target.GetComponentInParent<HoneyHive>();
+        var plot = target.GetComponentInParent<DachaPlot>();
+        if (hive == null && plot == null) return false;
+
+        var root = hive != null ? hive.transform : plot.transform;
+        var anchor = hive == null && plot.Flowers != null ? plot.Flowers.transform : root;
+        MoveHeading = hive != null ? "Перемести улей" : "Перемести клумбу";
+        builder.Begin(root, anchor, hive != null ? HiveFootprint : BedFootprint, CancelSelection, moveExisting: true);
+        return true;
     }
 
     public bool TryPlant(DachaPlot plot)

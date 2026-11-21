@@ -26,7 +26,7 @@ public sealed class DachaTutorial : MonoBehaviour
     private DachaWatering watering;
     private int handledRightClick = -1;
     private bool buildMenuClick;
-    private string feedback;
+    private (string heading, string detail) feedback;
     private float feedbackUntil;
 
     internal DachaMarket Market { get; private set; }
@@ -41,7 +41,7 @@ public sealed class DachaTutorial : MonoBehaviour
     public int CarriedCombs => inventory.TotalCount;
     public int StoredCombs => shed.Stock.TotalCount;
     public bool BlocksMovementClick => CurrentStep == Step.ChooseFlowers || builder.ConsumesClick ||
-        (Expansion?.IsPlanting ?? false) || buildMenuClick || IsOverHud(Input.mousePosition);
+        (Expansion?.IsPlanting ?? false) || (Expansion?.IsMoving ?? false) || buildMenuClick || IsOverHud(Input.mousePosition);
     public bool BlocksWorldInteraction => CurrentStep == Step.ChooseFlowers || builder.IsBuilding ||
         (Expansion?.IsOpen ?? false) || Time.frameCount == handledRightClick || IsOverHud(Input.mousePosition);
 
@@ -84,7 +84,7 @@ public sealed class DachaTutorial : MonoBehaviour
 
         bool pcOpen = ComputerOrdersScreen.BlocksGameInput;
         if (!pcOpen) HandlePointer();
-        string message = Time.unscaledTime < feedbackUntil ? feedback : null;
+        (string heading, string detail)? message = Time.unscaledTime < feedbackUntil ? feedback : null;
         view.Refresh(pcOpen, CurrentStep, OrderStock, Coins, builder.PlacementHint, message, apiaryHud.OpenHiveCard);
     }
 
@@ -96,13 +96,21 @@ public sealed class DachaTutorial : MonoBehaviour
             bool overHud = IsOverHud(cursor);
             if (EventSystem.current == null || !EventSystem.current.isActiveAndEnabled)
                 view.HandleMouseDown(cursor);
-            if (!overHud && Expansion.IsPlanting && !Expansion.TryPlant(FindPlot(gameCamera.ScreenPointToRay(cursor))))
-                ShowFeedback("Выбери пустую клумбу.");
+            if (!overHud && (Expansion.IsPlanting || Expansion.IsMoving && !builder.IsBuilding))
+            {
+                var ray = gameCamera.ScreenPointToRay(cursor);
+                var target = FindTarget(ray);
+                if (Expansion.IsPlanting && !Expansion.TryPlant(target == null ? null : target.GetComponentInParent<DachaPlot>()))
+                    ShowFeedback("Посадка", "Выбери пустую клумбу.");
+                else if (Expansion.IsMoving && !Expansion.TryChooseMove(target))
+                    ShowFeedback("Перемещение", "Выбери уже поставленную клумбу или улей.");
+            }
         }
 
         if (!Input.GetMouseButtonDown(1) || IsOverHud(cursor)) return;
         if (Expansion.IsOpen)
         {
+            feedbackUntil = 0;
             Expansion.CancelSelection();
             return;
         }
@@ -139,6 +147,8 @@ public sealed class DachaTutorial : MonoBehaviour
         if (!OrderDelivered) return;
         buildMenuClick = true;
         feedbackUntil = 0;
+        if (!Expansion.IsOpen && inventory.TryGetComponent<PlayerMove>(out var player))
+            player.StopMoving();
         Expansion.SetOpen(!Expansion.IsOpen);
     }
 
@@ -167,13 +177,14 @@ public sealed class DachaTutorial : MonoBehaviour
 
     private bool WaterAt(Ray ray)
     {
-        var plot = FindPlot(ray);
+        var target = FindTarget(ray);
+        var plot = target == null ? null : target.GetComponentInParent<DachaPlot>();
         if (plot == null) return false;
 
         var flowers = plot.Flowers;
         if (flowers == null)
         {
-            ShowFeedback("Сначала посади семена.");
+            ShowFeedback("Полив", "Сначала посади семена.");
             return true;
         }
 
@@ -184,7 +195,7 @@ public sealed class DachaTutorial : MonoBehaviour
 
         if (!inventory.TryGetComponent<PlayerMove>(out var player) ||
             !player.TryApproach(bounds, () => WaterPlot(plot), WateringReach))
-            ShowFeedback("К клумбе нет прохода.");
+            ShowFeedback("Полив", "К клумбе нет прохода.");
         return true;
     }
 
@@ -206,25 +217,25 @@ public sealed class DachaTutorial : MonoBehaviour
         {
             watering.PourAt(flowers.ForagePosition);
             if (flowers.GrowthWateringsDone == FlowerBed.GrowthWaterings && flowers.RecoveryWaterings == 0)
-                ShowFeedback("Цветы распустились.");
+                ShowFeedback("Полив", "Цветы распустились.");
             else if (flowers.IsGrowing)
-                ShowFeedback($"Полито · {flowers.GrowthWateringsDone}/{FlowerBed.GrowthWaterings}. Следующий полив через 20 сек.");
+                ShowFeedback("Полив", $"Полито · {flowers.GrowthWateringsDone}/{FlowerBed.GrowthWaterings}. Следующий полив через 20 сек.");
             else
-                ShowFeedback(flowers.RecoveryWaterings == 1
+                ShowFeedback("Полив", flowers.RecoveryWaterings == 1
                     ? "Пыльца восстановится в 1,5 раза быстрее."
                     : "Пыльца восстановится в 2 раза быстрее.");
         }
         else if (!flowers.IsGrowing && flowers.RecoveryWaterings >= FlowerBed.MaxRecoveryWaterings)
-            ShowFeedback("Два полива сделаны. Пыльца восстановится вдвое быстрее.");
+            ShowFeedback("Полив", "Два полива сделаны. Пыльца восстановится вдвое быстрее.");
         else
-            ShowFeedback($"Следующий полив через {Mathf.CeilToInt(flowers.WateringRemaining)} сек.");
+            ShowFeedback("Полив", $"Следующий полив через {Mathf.CeilToInt(flowers.WateringRemaining)} сек.");
     }
 
-    private DachaPlot FindPlot(Ray ray)
+    private Collider FindTarget(Ray ray)
     {
         return Physics.Raycast(ray, out var hit, gameCamera.farClipPlane,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
-            ? hit.collider.GetComponentInParent<DachaPlot>() : null;
+            ? hit.collider : null;
     }
 
     private bool IsOverHud(Vector2 cursor)
@@ -235,9 +246,9 @@ public sealed class DachaTutorial : MonoBehaviour
             (hiveCard != null && RectTransformUtility.RectangleContainsScreenPoint(hiveCard, cursor, uiCamera));
     }
 
-    internal void ShowFeedback(string message)
+    internal void ShowFeedback(string heading, string message)
     {
-        feedback = message;
+        feedback = (heading, message);
         feedbackUntil = Time.unscaledTime + 2.5f;
     }
 }

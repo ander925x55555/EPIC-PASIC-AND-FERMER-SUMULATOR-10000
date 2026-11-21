@@ -27,8 +27,6 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
     private bool carryingPollen;
     private float tripProgress;
     private double nextDeparture;
-    private Vector3 hivePoint;
-    private Vector3 flowerPoint;
 
     private void OnEnable() => nextDeparture = Time.timeAsDouble + .75;
 
@@ -90,8 +88,6 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         if (IsRestingAtNight || Time.timeAsDouble < nextDeparture || !flowerBed.CanGather || !flowerBed.TryLink(this))
             return false;
 
-        hivePoint = transform.position + Vector3.up * .95f;
-        flowerPoint = flowerBed.ForagePosition;
         tripProgress = 0;
         inFlight = true;
         return true;
@@ -111,6 +107,9 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
             courier.localScale = Vector3.one * .77f;
         }
 
+        // Точки вылета обновляются, если улей или клумбу перенесли в полёте.
+        Vector3 hivePoint = transform.position + Vector3.up * .95f;
+        Vector3 flowerPoint = flowerBed.ForagePosition;
         bool returning = tripProgress >= .5f;
         Vector3 from = returning ? flowerPoint : hivePoint;
         Vector3 to = returning ? hivePoint : flowerPoint;
@@ -148,7 +147,7 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         }
         if (carry.IsFull)
         {
-            player.ShowFeedback("У кота уже две соты. Отнеси их в сарай.");
+            player.ShowFeedback("Сбор сот", "У кота уже две соты. Отнеси их в сарай.");
             return;
         }
 
@@ -156,7 +155,7 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         foreach (var collider in GetComponentsInChildren<Collider>())
             if (collider.enabled && !collider.isTrigger) bounds.Encapsulate(collider.bounds);
         if (!player.TryApproach(bounds, () => Harvest(carry, player)))
-            player.ShowFeedback("К улью нет прохода.");
+            player.ShowFeedback("Сбор сот", "К улью нет прохода.");
     }
 
     private void Harvest(HoneycombCarry carry, PlayerMove player)
@@ -165,13 +164,13 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         if (!isActiveAndEnabled || !IsFull || carry == null) return;
         if (!carry.TryReceive(flowerBed))
         {
-            player.ShowFeedback("У кота уже две соты. Отнеси их в сарай.");
+            player.ShowFeedback("Сбор сот", "У кота уже две соты. Отнеси их в сарай.");
             return;
         }
 
         PollenInHive = 0;
         if (tutorialProduction) tutorialHarvestsLeft--;
         nextDeparture = Time.timeAsDouble + (tutorialProduction ? .15 : .75);
-        if (carry.IsFull) player.ShowFeedback("Две соты собраны. Отнеси их в сарай.");
+        if (carry.IsFull) player.ShowFeedback("Сбор сот", "Две соты собраны. Отнеси их в сарай.");
     }
 }
