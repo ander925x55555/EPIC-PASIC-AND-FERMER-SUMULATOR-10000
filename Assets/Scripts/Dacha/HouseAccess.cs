@@ -1,6 +1,4 @@
 using UnityEngine;
-using UnityEngine.Animations;
-using UnityEngine.Playables;
 using UnityEngine.Rendering;
 
 public sealed class HouseAccess : MonoBehaviour
@@ -19,8 +17,6 @@ public sealed class HouseAccess : MonoBehaviour
     private Material[] fadeMaterials;
     private Color[] solidColors;
     private ShadowCastingMode solidShadowMode;
-    private PlayableGraph doorGraph;
-    private AnimationClipPlayable doorClip;
     private float doorTime;
     private float roofFade;
 
@@ -53,30 +49,7 @@ public sealed class HouseAccess : MonoBehaviour
         float nextTime = Mathf.MoveTowards(doorTime, open ? doorOpening.length : 0f, Time.deltaTime * 1.55f);
         if (nextTime == doorTime) return;
         doorTime = nextTime;
-        EvaluateDoor();
-    }
-
-    private void EvaluateDoor()
-    {
-        if (!doorGraph.IsValid())
-        {
-            // Импортированный клип проигрывается через Animator и в редакторе, и в билде.
-            if (!animationRoot.TryGetComponent<Animator>(out var animator))
-                animator = animationRoot.AddComponent<Animator>();
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            doorGraph = PlayableGraph.Create("Дверь дома");
-            doorGraph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            doorClip = AnimationClipPlayable.Create(doorGraph, doorOpening);
-            doorClip.SetSpeed(0);
-            doorClip.SetApplyFootIK(false);
-            var output = AnimationPlayableOutput.Create(doorGraph, "Дверь", animator);
-            output.SetSourcePlayable(doorClip);
-            doorGraph.Play();
-        }
-
-        // На последнем кадре держим дверь открытой, даже если клип импортирован с зацикливанием.
-        doorClip.SetTime(Mathf.Min(doorTime, Mathf.Max(0, doorOpening.length - .0001f)));
-        doorGraph.Evaluate(0);
+        doorOpening.SampleAnimation(animationRoot, doorTime);
     }
 
     private void UpdateRoof(bool inside)
@@ -133,12 +106,9 @@ public sealed class HouseAccess : MonoBehaviour
     private void OnDisable()
     {
         RestoreRoof();
+        if (doorTime > 0f && doorOpening != null && animationRoot != null)
+            doorOpening.SampleAnimation(animationRoot, 0f);
         doorTime = 0f;
-        if (doorGraph.IsValid())
-        {
-            if (animationRoot != null) EvaluateDoor();
-            doorGraph.Destroy();
-        }
     }
 
     private void OnDestroy()

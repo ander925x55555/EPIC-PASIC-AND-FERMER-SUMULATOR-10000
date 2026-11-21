@@ -23,11 +23,14 @@ public class PlayerMove : MonoBehaviour
     private int pathIndex;
     private System.Action onArrival;
 
+    private AudioSource footstepSource;
+
     private void Awake()
     {
         if (pathfinder == null) pathfinder = GetComponent<pathfinder>();
         if (pathfinder == null) pathfinder = FindAnyObjectByType<pathfinder>();
         if (camera == null) camera = Camera.main;
+        footstepSource = GetComponent<AudioSource>();
     }
 
     private void Update()
@@ -40,16 +43,29 @@ public class PlayerMove : MonoBehaviour
                 HandleClick(Input.mousePosition, Time.unscaledTime);
         }
 
-        // Пока есть точки маршрута, Animator проигрывает ходьбу. В конце возвращается к Idle.
+        // 1. Проверяем, есть ли у нас маршрут
         bool moving = currentPath != null && pathIndex < currentPath.Count;
+
         if (animator != null) animator.SetBool(Moving, moving);
+
+        // 2. Управляем звуком шагов (до выхода из метода!)
+        if (footstepSource != null)
+        {
+            if (moving && !footstepSource.isPlaying)
+                footstepSource.Play();
+            else if (!moving && footstepSource.isPlaying)
+                footstepSource.Stop();
+        }
+
+        // 3. Если пути нет — выходим, дальше двигать нечего
         if (!moving) return;
 
+        // 4. Движение по маршруту 
         Vector3 start = transform.position;
         Vector3 target = currentPath[pathIndex];
-        // Двигаемся по XZ, а высоту берём с поверхности под котом после каждого шага.
         target.y = start.y;
         Vector3 direction = target - start;
+
         if (direction.sqrMagnitude > 0.0001f)
         {
             Quaternion facing = Quaternion.LookRotation(direction) * Quaternion.Euler(facingEuler);
@@ -60,6 +76,7 @@ public class PlayerMove : MonoBehaviour
         if ((step - target).sqrMagnitude <= 0.0004f) pathIndex++;
         step.y = GroundHeight(step);
         transform.position = step;
+
         if (pathIndex >= currentPath.Count) Arrive();
     }
 
@@ -139,14 +156,7 @@ public class PlayerMove : MonoBehaviour
         return true;
     }
 
-    internal void StopMoving()
-    {
-        currentPath = null;
-        onArrival = null;
-        lastClickTime = float.NegativeInfinity;
-    }
-
-    internal void ShowFeedback(string heading, string message) => tutorial?.ShowFeedback(heading, message);
+    internal void ShowFeedback(string message) => tutorial?.ShowFeedback(message);
 
     private static float DistanceTo(Bounds target, Vector3 point)
     {

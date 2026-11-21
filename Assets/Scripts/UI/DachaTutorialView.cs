@@ -30,7 +30,6 @@ internal sealed partial class DachaTutorialView
     private readonly TextMeshProUGUI clockFace, clockPhase;
     private readonly Image backdrop, buildToggle;
     private readonly TextMeshProUGUI title, instruction, wallet, buildToggleText, buildHint;
-    private Image moveButton;
     private Image[] buildRows;
     private TextMeshProUGUI[] buildAmounts;
     private readonly Sprite rounded;
@@ -101,7 +100,7 @@ internal sealed partial class DachaTutorialView
         Rounded(buildToggle);
         buildToggleText = Text(buildToggle.rectTransform, "Строительство", 0, 0, 172, 43, 15,
             Headline, true, TextAlignmentOptions.Center);
-        buildPanel = Panel("Режим строительства", corner, corner, new Vector2(-21, 74), 293, 333);
+        buildPanel = Panel("Режим строительства", corner, corner, new Vector2(-21, 74), 293, 295);
         Fill(Box(buildPanel, "Красная кромка", 1, 1, 291, 5), Tomato);
         Heading(buildPanel, "Строительство", 18, 10, 250, 31);
         buildHint = Text(buildPanel, "", 19, 45, 254, 43, 13, Muted, alignment: TextAlignmentOptions.TopLeft);
@@ -203,13 +202,6 @@ internal sealed partial class DachaTutorialView
     private void BuildInventory()
     {
         AddButton(buildToggle).onClick.AddListener(tutorial.ToggleBuildMenu);
-        var moveRow = Box(buildPanel, "Переместить постройку", 18, 281, 257, 34);
-        moveButton = Fill(moveRow, ToolIdle, true);
-        Rounded(moveButton);
-        Text(moveRow, "Переместить клумбу или улей", 8, 0, 241, 34, 14, Headline, true,
-            TextAlignmentOptions.Center);
-        AddButton(moveButton).onClick.AddListener(tutorial.Expansion.BeginMove);
-
         var products = tutorial.Market.Products;
         buildRows = new Image[products.Count];
         buildAmounts = new TextMeshProUGUI[products.Count];
@@ -226,7 +218,7 @@ internal sealed partial class DachaTutorialView
     }
 
     public void Refresh(bool pcOpen, DachaTutorial.Step step, int stock, int coins,
-        string placementHint, (string heading, string detail)? feedback, RectTransform hiveCard)
+        string placementHint, string feedback, RectTransform hiveCard)
     {
         root.gameObject.SetActive(!pcOpen);
         if (pcOpen) return;
@@ -235,10 +227,10 @@ internal sealed partial class DachaTutorialView
         backdrop.enabled = choosing;
         choice.gameObject.SetActive(choosing);
         bool building = tutorial.Expansion.IsOpen;
-        bool placing = tutorial.Expansion.Selection != null || tutorial.Expansion.IsMoving;
+        var selection = tutorial.Expansion.Selection;
         bool newOrder = tutorial.Market.HasUnreadLargeOrder;
-        prompt.gameObject.SetActive(!choosing &&
-            (placing || step != DachaTutorial.Step.Done || feedback != null || newOrder));
+        prompt.gameObject.SetActive(!choosing && (building ? selection != null :
+            step != DachaTutorial.Step.Done || feedback != null || newOrder));
         bool toolsAvailable = step >= DachaTutorial.Step.Water;
         toolbar.gameObject.SetActive(toolsAvailable);
         carryPanel.gameObject.SetActive(toolsAvailable);
@@ -247,7 +239,7 @@ internal sealed partial class DachaTutorialView
         clockPanel.gameObject.SetActive(!choosing);
         buildToggle.transform.parent.gameObject.SetActive(tutorial.OrderDelivered);
         // Как только предмет выбран, освобождаем область сетки для установки.
-        buildPanel.gameObject.SetActive(building && !placing);
+        buildPanel.gameObject.SetActive(building && selection == null);
         if (choosing)
         {
             var size = canvas.rect.size - new Vector2(28, 24);
@@ -264,27 +256,7 @@ internal sealed partial class DachaTutorialView
         RefreshClock();
         RefreshBuildMenu();
         wallet.text = $"{coins} мон.";
-        (title.text, instruction.text) = Prompt(step, stock, placementHint, feedback, newOrder);
-    }
-
-    private (string heading, string detail) Prompt(DachaTutorial.Step step, int stock, string placementHint,
-        (string heading, string detail)? feedback, bool newOrder)
-    {
-        var expansion = tutorial.Expansion;
-        if (expansion.IsMoving)
-            return (expansion.MoveHeading, expansion.IsChoosingMove
-                ? feedback?.detail ?? "ЛКМ по клумбе или улью · ПКМ — отмена"
-                : $"{placementHint} · ПКМ — отмена");
-        if (expansion.Selection != null)
-            return (expansion.IsPlanting ? "Посадка · " + expansion.Selection.Flowers.FlowerName : expansion.Selection.Name,
-                expansion.IsPlanting ? feedback?.detail ?? "ЛКМ по пустой клумбе · ПКМ — отмена"
-                : $"{placementHint} · ПКМ — отмена");
-
-        // У каждого сообщения свой заголовок. Подпись инструмента находится отдельно, в панели лейки.
-        if (step == DachaTutorial.Step.Done && newOrder)
-            return ("Пришёл большой заказ", "Загляни на компьютер в доме.");
-        if (feedback.HasValue) return feedback.Value;
-        return step switch
+        (string heading, string detail) = step switch
         {
             DachaTutorial.Step.PlaceBed => ("Поставь первую клумбу", placementHint),
             DachaTutorial.Step.PlaceHive => ("Поставь связанный с ней улей", placementHint),
@@ -295,8 +267,25 @@ internal sealed partial class DachaTutorialView
                     : "ПКМ по готовому улью. Кот подойдёт и заберёт соты."),
             DachaTutorial.Step.Deliver => ("Сдай первый заказ",
                 "Двойной ЛКМ по двери дома, затем ПКМ по компьютеру."),
-            _ => (string.Empty, string.Empty)
+            _ => ("Лейка", "")
         };
+        if (building && selection != null)
+        {
+            title.text = selection.Name;
+            instruction.text = tutorial.Expansion.IsPlanting
+                ? feedback ?? "ЛКМ по пустой клумбе · ПКМ — отмена"
+                : $"{placementHint} · ПКМ — отмена";
+        }
+        else if (newOrder && step == DachaTutorial.Step.Done)
+        {
+            title.text = "Пришёл большой заказ";
+            instruction.text = "Загляни на компьютер в доме.";
+        }
+        else
+        {
+            title.text = heading;
+            instruction.text = feedback ?? detail;
+        }
     }
 
     private void FitHud(RectTransform hiveCard)
@@ -362,7 +351,8 @@ internal sealed partial class DachaTutorialView
             buildAmounts[i].text = $"×{product.InStock}";
         }
 
-        buildHint.text = displayed == 0 ? "Предметы для установки продаются на компьютере."
+        buildHint.text = tutorial.Market.HasUnreadLargeOrder ? "Пришёл большой заказ. Загляни на компьютер."
+            : displayed == 0 ? "Купи предметы в магазине на компьютере."
             : "Выбери купленный предмет или семена.";
     }
 
@@ -397,11 +387,6 @@ internal sealed partial class DachaTutorialView
         if (Contains(buildToggle.rectTransform, cursor))
         {
             tutorial.ToggleBuildMenu();
-            return;
-        }
-        if (Contains(moveButton.rectTransform, cursor))
-        {
-            tutorial.Expansion.BeginMove();
             return;
         }
         var products = tutorial.Market.Products;
