@@ -498,7 +498,6 @@ MonoBehaviour:
   roof: {fileID: 621183555}
   transparentRoof: {fileID: 2100000, guid: 753308528ee562f4aaa354e4f1d2f247, type: 2}
   destination: {x: 0, y: 0.36, z: 0.26}
-  doorSoundName: sounds/door_open
 --- !u!1001 &45270389
 PrefabInstance:
   m_ObjectHideFlags: 0

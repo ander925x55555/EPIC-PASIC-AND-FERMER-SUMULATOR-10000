@@ -64,6 +64,7 @@ public sealed class DachaTutorial : MonoBehaviour
         watering.SetModel(wateringCan, waterMaterial);
         view = new DachaTutorialView(canvas.transform, clock);
         view.Configure(this, startingHives);
+        view.BuildSessionMenu();
         shed.Opened += view.OpenWarehouse;
         builder.IsPointerOverHud = IsOverHud;
     }
@@ -75,14 +76,23 @@ public sealed class DachaTutorial : MonoBehaviour
         view?.Dispose();
     }
 
+    private static bool UsesDirectUiClicks =>
+        EventSystem.current == null || !EventSystem.current.isActiveAndEnabled;
+
     private void Update()
     {
         buildMenuClick = false;
+        bool pcOpen = ComputerOrdersScreen.BlocksGameInput;
+        view.RefreshSessionMenu(pcOpen);
+        // Кнопки меню должны принимать клики и во время паузы, даже без EventSystem.
+        if (!pcOpen && UsesDirectUiClicks && Input.GetMouseButtonDown(0))
+            view.HandleSessionMouseDown(Input.mousePosition);
+        if (view.SessionBlocksInput) return;
+
         // Следующий шаг открывает запас в сарае. Соты у кота в заказ не входят.
         if (CurrentStep == Step.Harvest && OrderStock >= FirstOrderAmount)
             CurrentStep = Step.Deliver;
 
-        bool pcOpen = ComputerOrdersScreen.BlocksGameInput;
         if (!pcOpen) HandlePointer();
         string message = Time.unscaledTime < feedbackUntil ? feedback : null;
         view.Refresh(pcOpen, CurrentStep, OrderStock, Coins, builder.PlacementHint, message, apiaryHud.OpenHiveCard);
@@ -94,8 +104,7 @@ public sealed class DachaTutorial : MonoBehaviour
         if (Input.GetMouseButtonDown(0))
         {
             bool overHud = IsOverHud(cursor);
-            if (EventSystem.current == null || !EventSystem.current.isActiveAndEnabled)
-                view.HandleMouseDown(cursor);
+            if (UsesDirectUiClicks) view.HandleMouseDown(cursor);
             if (!overHud && Expansion.IsPlanting && !Expansion.TryPlant(FindPlot(gameCamera.ScreenPointToRay(cursor))))
                 ShowFeedback("Выбери пустую клумбу.");
         }

@@ -790,6 +790,8 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         image.raycastTarget = true;
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
+        var accent = image.color == WorkshopStyle.Headline ? Reward : ActiveTab;
+        WorkshopButtonFeedback.Attach(image, accent, button);
         buttons.Add(button);
         return button;
     }

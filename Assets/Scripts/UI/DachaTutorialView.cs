@@ -230,7 +230,7 @@ internal sealed partial class DachaTutorialView
         var selection = tutorial.Expansion.Selection;
         bool newOrder = tutorial.Market.HasUnreadLargeOrder;
         prompt.gameObject.SetActive(!choosing && (building ? selection != null :
-            step != DachaTutorial.Step.Done || feedback != null || newOrder));
+            step != DachaTutorial.Step.Done || !tutorial.Market.FirstStageComplete || feedback != null));
         bool toolsAvailable = step >= DachaTutorial.Step.Water;
         toolbar.gameObject.SetActive(toolsAvailable);
         carryPanel.gameObject.SetActive(toolsAvailable);
@@ -245,9 +245,6 @@ internal sealed partial class DachaTutorialView
             var size = canvas.rect.size - new Vector2(28, 24);
             float scale = Fit(size, choice.sizeDelta);
             choice.localScale = new Vector3(scale, scale, 1);
-            foreach (var face in choiceFaces)
-                face.color = Contains(face.rectTransform, Input.mousePosition)
-                    ? new Color32(254, 237, 214, 255) : Paper;
             return;
         }
 
@@ -267,7 +264,11 @@ internal sealed partial class DachaTutorialView
                     : "ПКМ по готовому улью. Кот подойдёт и заберёт соты."),
             DachaTutorial.Step.Deliver => ("Сдай первый заказ",
                 "Двойной ЛКМ по двери дома, затем ПКМ по компьютеру."),
-            _ => ("Лейка", "")
+            _ when tutorial.Market.HasLargeOrder => ("Собери 10 сот",
+                $"На складе {tutorial.Market.LargeOrderStock}/{DachaMarket.LargeOrderAmount}. Сдай заказ на компьютере."),
+            _ when !tutorial.Market.FirstStageComplete => ("Засади 5 клумб",
+                $"С цветами {tutorial.Market.PlantedBeds}/{DachaMarket.FirstStageBedTarget}. Затем откроется большой заказ."),
+            _ => ("Пасека", "")
         };
         if (building && selection != null)
         {
@@ -279,7 +280,7 @@ internal sealed partial class DachaTutorialView
         else if (newOrder && step == DachaTutorial.Step.Done)
         {
             title.text = "Пришёл большой заказ";
-            instruction.text = "Загляни на компьютер в доме.";
+            instruction.text = $"На складе {tutorial.Market.LargeOrderStock}/{DachaMarket.LargeOrderAmount} сот. Заказ — на компьютере.";
         }
         else
         {
@@ -399,17 +400,20 @@ internal sealed partial class DachaTutorialView
     }
 
     public bool ContainsHud(Vector2 cursor) =>
-        closedModalFrame == Time.frameCount || workbench.gameObject.activeInHierarchy ||
+        SessionBlocksInput || Contains(menuToggle, cursor) || closedModalFrame == Time.frameCount ||
+        workbench.gameObject.activeInHierarchy ||
         warehouse.gameObject.activeInHierarchy || Contains(carryPanel, cursor) ||
         Contains(prompt, cursor) || Contains(toolbar, cursor) || Contains(balance, cursor) || Contains(choice, cursor) ||
         Contains(buildToggle.rectTransform, cursor) || Contains(buildPanel, cursor) || Contains(clockPanel, cursor);
 
     private bool Contains(RectTransform rect, Vector2 cursor) =>
-        rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, cursor,
+        rect != null && rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, cursor,
             targetCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : targetCanvas.worldCamera);
 
     public void Dispose()
     {
+        ReleaseSessionPause();
+        if (sessionLayer != null) Object.Destroy(sessionLayer.gameObject);
         workbenchPreview?.Dispose();
         if (root != null) Object.Destroy(root.gameObject);
         Object.Destroy(rounded.texture);
@@ -471,11 +475,12 @@ internal sealed partial class DachaTutorialView
         image.type = Image.Type.Sliced;
     }
 
-    private static Button AddButton(Image face)
+    private static Button AddButton(Image face, Color? hoverAccent = null)
     {
         var button = face.gameObject.AddComponent<Button>();
         button.targetGraphic = face;
         button.transition = Selectable.Transition.None;
+        WorkshopButtonFeedback.Attach(face, hoverAccent ?? Tomato, button);
         return button;
     }
 

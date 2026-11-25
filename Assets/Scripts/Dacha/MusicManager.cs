@@ -28,9 +28,12 @@ public sealed class MusicManager : MonoBehaviour
     private float masterVolumeMultiplier = 1f;
     private void Awake()
     {
+        // После пересохранения сцены плейлисты могут сохраниться без аудиоисточников.
+        if (sourceA == null) sourceA = gameObject.AddComponent<AudioSource>();
+        if (sourceB == null || sourceB == sourceA) sourceB = gameObject.AddComponent<AudioSource>();
+
         foreach (var s in new[] { sourceA, sourceB })
         {
-            if (s == null) continue;
             s.loop = false;
             s.playOnAwake = false;
             s.spatialBlend = 0f;
@@ -104,6 +107,8 @@ public sealed class MusicManager : MonoBehaviour
 
     private void Update()
     {
+        if (AudioListener.pause) return;
+
         // Проверяем оба источника: если трек доиграл — запускаем следующий
         CheckAndAdvance(isDay: true);
         CheckAndAdvance(isDay: false);
@@ -122,7 +127,7 @@ public sealed class MusicManager : MonoBehaviour
         if (src.isPlaying) return;
 
         // Если трек на паузе (например, из-за меню) — не трогаем
-        if (src.time > 0 && src.time < src.clip.length) return;
+        if (src.clip != null && src.time > 0 && src.time < src.clip.length) return;
 
         // Если плейлист пуст — выходим
         AudioClip[] list = isDay ? DayList : NightList;

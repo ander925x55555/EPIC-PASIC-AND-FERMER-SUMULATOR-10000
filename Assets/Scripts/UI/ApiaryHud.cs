@@ -224,6 +224,7 @@ public sealed class ApiaryHud : MonoBehaviour
         closeImage.raycastTarget = true;
         var button = close.gameObject.AddComponent<Button>();
         button.targetGraphic = closeImage;
+        WorkshopButtonFeedback.Attach(closeImage, Tomato, button);
         button.onClick.AddListener(Close);
         var closeText = Label(close, "Крестик", 0, -1, 31, 31, 23, Ink, FontStyles.Normal);
         closeText.text = "×";

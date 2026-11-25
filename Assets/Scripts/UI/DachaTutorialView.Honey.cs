@@ -42,6 +42,7 @@ internal sealed partial class DachaTutorialView
         workbenchImage.raycastTarget = false;
         BuildPackingGestures();
         pressInPreview = Box(workbench, "Пресс на столе", 68, 75, 238, 243);
+        var pressTarget = Fill(pressInPreview, Color.clear, true);
         packingHeading = Heading(workbench, "", 442, 60, 219, 39);
         packingHeading.fontSize = 21;
         packingHint = Text(workbench, "", 442, 99, 215, 42, 14, Muted, alignment: TextAlignmentOptions.TopLeft);
@@ -70,6 +71,7 @@ internal sealed partial class DachaTutorialView
         pressPad = Box(workbench, "Нажать пресс", 442, 156, 216, 55);
         var pressFace = Fill(pressPad, Headline, true);
         Rounded(pressFace);
+        WorkshopButtonFeedback.Attach(pressFace, Gold, alternateTarget: pressTarget);
         pressText = Text(pressPad, "Зажми ЛКМ", 0, 0, 216, 55, 16, Color.white, true, TextAlignmentOptions.Center);
         packingSegments = new Image[3];
         for (int i = 0; i < packingSegments.Length; i++)
@@ -101,7 +103,9 @@ internal sealed partial class DachaTutorialView
         }
 
         labelSupply = PreviewOverlay("Готовая этикетка", 108, 37);
-        Rounded(Fill(labelSupply, Paper));
+        var labelFace = Fill(labelSupply, Paper, true);
+        Rounded(labelFace);
+        WorkshopButtonFeedback.Attach(labelFace, Tomato);
         labelStripe = Fill(Box(labelSupply, "Цвет сорта", 5, 4, 98, 5), Tomato);
         labelName = Text(labelSupply, "", 2, 8, 104, 26, 13, Ink, true, TextAlignmentOptions.Center);
 
@@ -134,7 +138,7 @@ internal sealed partial class DachaTutorialView
         var rect = Box(parent, text, x, y, width, height);
         var face = Fill(rect, primary ? Headline : ToolIdle, true);
         Rounded(face);
-        var button = AddButton(face);
+        var button = AddButton(face, primary ? Gold : Tomato);
         button.transition = Selectable.Transition.ColorTint;
         button.onClick.AddListener(action);
         if (showText)
@@ -338,6 +342,7 @@ internal sealed partial class DachaTutorialView
         string shelf = $"Банки на полке · {tutorial.Shed.Jars.TotalCount}/{DachaShed.JarCapacity}";
         packingFooter.text = choosing ? shelf : $"{packing.Flowers.HoneyName}    /    {shelf}";
         pressPad.gameObject.SetActive(stage == HoneyPacking.Stage.Press);
+        pressInPreview.gameObject.SetActive(stage == HoneyPacking.Stage.Press);
         labelSupply.gameObject.SetActive(labeling);
         labelTarget.gameObject.SetActive(labeling);
         lidGuide.gameObject.SetActive(closing);
