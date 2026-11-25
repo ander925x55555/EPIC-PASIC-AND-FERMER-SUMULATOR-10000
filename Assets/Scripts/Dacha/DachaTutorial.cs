@@ -23,7 +23,8 @@ public sealed class DachaTutorial : MonoBehaviour
 
     [SerializeField] private AudioClip waterSound;
     [SerializeField] private float waterSoundDuration = 2.0f;
-    [SerializeField, Range(0f, 1f)] private float waterVolume = 0.8f; 
+    [SerializeField, Range(0f, 1f)] private float waterVolume = 0.8f;
+    [SerializeField] private UnityEngine.Audio.AudioMixerGroup sfxGroup;
     private AudioSource waterAudioSource;
 
     private HoneyHive firstHive;
@@ -72,7 +73,8 @@ public sealed class DachaTutorial : MonoBehaviour
         waterAudioSource = gameCamera.gameObject.AddComponent<AudioSource>();
         waterAudioSource.playOnAwake = false;
         waterAudioSource.loop = true; // Зацикливаем, чтобы звук лился, пока льем
-        waterAudioSource.spatialBlend = 0.6f; // 2D звук (слышно везде)
+        waterAudioSource.spatialBlend = 0.6f; // типа 2D звук
+        waterAudioSource.outputAudioMixerGroup = sfxGroup;
         // -------------------------
 
         view = new DachaTutorialView(canvas.transform, clock);

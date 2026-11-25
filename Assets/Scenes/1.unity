@@ -499,6 +499,10 @@ MonoBehaviour:
   roof: {fileID: 621183555}
   transparentRoof: {fileID: 2100000, guid: 753308528ee562f4aaa354e4f1d2f247, type: 2}
   destination: {x: 0, y: 0.36, z: 0.26}
+  doorOpenSound: {fileID: 8300000, guid: 951748e1704339c4a8791fc5e2bca7c3, type: 3}
+  doorCloseSound: {fileID: 8300000, guid: 951748e1704339c4a8791fc5e2bca7c3, type: 3}
+  doorVolume: 1
+  sfxGroup: {fileID: 76144959973297031, guid: 69bdcd240d89c8f45bfae61fe9f7031d, type: 2}
 --- !u!1001 &45270389
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -18678,6 +18682,38 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1759412193611058025, guid: 5b76ee41570a0d141ba53b69f5309ed7, type: 3}
   m_PrefabInstance: {fileID: 1282550498}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1283867142
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1283867143}
+  m_Layer: 0
+  m_Name: AudioSettings
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1283867143
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1283867142}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 10.91, y: 6.13, z: 6.31}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1517788631}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1283886430
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -19544,6 +19580,7 @@ MonoBehaviour:
   waterSound: {fileID: 8300000, guid: a77aab09c22e1844facc8753b904685f, type: 3}
   waterSoundDuration: 1.15
   waterVolume: 0.093
+  sfxGroup: {fileID: 76144959973297031, guid: 69bdcd240d89c8f45bfae61fe9f7031d, type: 2}
 --- !u!114 &1363783266
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -19602,7 +19639,9 @@ MonoBehaviour:
   - {fileID: 8300000, guid: c9e0de42b93f9e947a5f17fdea32865d, type: 3}
   nightPlaylist:
   - {fileID: 8300000, guid: 6c46af33ae732114c80a2f2c576a8050, type: 3}
-  musicVolume: 0.217
+  musicGroup: {fileID: 5738461008655797469, guid: 69bdcd240d89c8f45bfae61fe9f7031d, type: 2}
+  sfxGroup: {fileID: 76144959973297031, guid: 69bdcd240d89c8f45bfae61fe9f7031d, type: 2}
+  musicVolume: 0.287
   fadeInSeconds: 5
 --- !u!1001 &1369942111
 PrefabInstance:
@@ -21637,6 +21676,51 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2, y: 1.1719998, z: 0.24908066}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &1517788629
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1517788631}
+  - component: {fileID: 1517788630}
+  m_Layer: 0
+  m_Name: MasterVolume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1517788630
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1517788629}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c99553edc0ac0c746b7566fe1973d31c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MasterVolume
+  audioMixer: {fileID: 24100000, guid: 69bdcd240d89c8f45bfae61fe9f7031d, type: 2}
+--- !u!4 &1517788631
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1517788629}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.23350048, y: -5.90672, z: 14.055}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1283867143}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1519811573
 GameObject:
   m_ObjectHideFlags: 0
@@ -33575,3 +33659,4 @@ SceneRoots:
   - {fileID: 6985157449566549193}
   - {fileID: 1003963682}
   - {fileID: 1363783264}
+  - {fileID: 1283867143}
