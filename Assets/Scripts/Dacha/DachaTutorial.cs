@@ -21,6 +21,11 @@ public sealed class DachaTutorial : MonoBehaviour
     [SerializeField] private GameObject wateringCan;
     [SerializeField] private Material waterMaterial;
 
+    [SerializeField] private AudioClip waterSound;
+    [SerializeField] private float waterSoundDuration = 2.0f;
+    [SerializeField, Range(0f, 1f)] private float waterVolume = 0.8f; 
+    private AudioSource waterAudioSource;
+
     private HoneyHive firstHive;
     private DachaTutorialView view;
     private DachaWatering watering;
@@ -62,6 +67,14 @@ public sealed class DachaTutorial : MonoBehaviour
     {
         watering = gameObject.AddComponent<DachaWatering>();
         watering.SetModel(wateringCan, waterMaterial);
+
+        // --- БЛОК ЗВУКА ВОДЫ ---
+        waterAudioSource = gameCamera.gameObject.AddComponent<AudioSource>();
+        waterAudioSource.playOnAwake = false;
+        waterAudioSource.loop = true; // Зацикливаем, чтобы звук лился, пока льем
+        waterAudioSource.spatialBlend = 0.6f; // 2D звук (слышно везде)
+        // -------------------------
+
         view = new DachaTutorialView(canvas.transform, clock);
         view.Configure(this, startingHives);
         view.BuildSessionMenu();
@@ -208,12 +221,14 @@ public sealed class DachaTutorial : MonoBehaviour
         {
             // Учебная клумба уже выросла. Её первый полив запускает ускоренный сбор для заказа.
             watering.PourAt(flowers.ForagePosition);
+            PlayWaterSound(); 
             firstHive.StartTutorialProduction(FirstOrderAmount);
             CurrentStep = Step.Harvest;
         }
         else if (flowers.TryWater())
         {
             watering.PourAt(flowers.ForagePosition);
+            PlayWaterSound(); 
             if (flowers.GrowthWateringsDone == FlowerBed.GrowthWaterings && flowers.RecoveryWaterings == 0)
                 ShowFeedback("Цветы распустились.");
             else if (flowers.IsGrowing)
@@ -249,4 +264,27 @@ public sealed class DachaTutorial : MonoBehaviour
         feedback = message;
         feedbackUntil = Time.unscaledTime + 2.5f;
     }
+
+    // ВОДАААААААААА
+    private void PlayWaterSound()
+    {
+        if (waterSound != null && waterAudioSource != null)
+        {
+            waterAudioSource.clip = waterSound;
+            waterAudioSource.volume = waterVolume; 
+            waterAudioSource.Play();
+
+            CancelInvoke(nameof(StopWaterSound));
+            Invoke(nameof(StopWaterSound), waterSoundDuration);
+        }
+    }
+
+    private void StopWaterSound()
+    {
+        if (waterAudioSource != null && waterAudioSource.isPlaying)
+        {
+            waterAudioSource.Stop();
+        }
+    }
+
 }

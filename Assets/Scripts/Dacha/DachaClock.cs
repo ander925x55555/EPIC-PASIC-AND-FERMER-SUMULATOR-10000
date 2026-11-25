@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -14,12 +15,21 @@ public sealed class DachaClock : MonoBehaviour
     [SerializeField, Min(5f)] private float daylightSeconds = 240;
     [SerializeField, Min(5f)] private float nightSeconds = 60;
     [SerializeField, Min(0f)] private float transitionSeconds = 12;
-    private MusicManager music; // Убрали SerializeField, теперь ссылка скрыта от инспектора
-     private void Awake()
-    {
-        // сам ищет MusicManager на сцене при запуске
-        music = FindAnyObjectByType<MusicManager>();
-    }
+
+    // ==========================================
+    // БЛОК МУЗЫКИ
+    [Header("Музыка")]
+    [SerializeField] private AudioClip[] dayPlaylist;
+    [SerializeField] private AudioClip[] nightPlaylist;
+    [SerializeField, Range(0f, 1f)] private float musicVolume = 0.5f;
+    [SerializeField, Min(0.1f)] private float fadeInSeconds = 4f;
+
+    private AudioSource daySource, nightSource;
+    private float masterVolumeMultiplier = 0f;
+    private int dayIndex, nightIndex;
+    // ==========================================
+
+
 
     public int DayNumber => 1 + (int)(elapsed / CycleLength);
     public bool IsNight => CycleTime >= daylightSeconds;
@@ -49,6 +59,19 @@ public sealed class DachaClock : MonoBehaviour
 
     private void OnEnable()
     {
+
+        // --- БЛОК МУЗЫКИ 2 ---
+        daySource = gameObject.AddComponent<AudioSource>();
+        nightSource = gameObject.AddComponent<AudioSource>();
+        foreach (var src in new[] { daySource, nightSource })
+        {
+            src.playOnAwake = false;
+            src.loop = false;
+            src.spatialBlend = 0f;
+            src.volume = 0f;
+        }
+        // -------------------------------------
+
         originalAmbient = RenderSettings.ambientIntensity;
         if (sunlight != null)
         {
@@ -68,6 +91,7 @@ public sealed class DachaClock : MonoBehaviour
 
         lastNight = IsNight;
         ApplyLighting();
+        StartCoroutine(FadeInMusic());
     }
 
     // Время запускается после выбора первых цветов, чтобы меню не отнимало часть дня.
@@ -91,6 +115,12 @@ public sealed class DachaClock : MonoBehaviour
         if (!running) return;
         elapsed += Time.deltaTime;
         ApplyLighting();
+
+        // --- БЛОК МУЗЫКИ 3 ---
+        CheckMusic(daySource, dayPlaylist, ref dayIndex);
+        CheckMusic(nightSource, nightPlaylist, ref nightIndex);
+        // ------------------------------
+
         var allSwarms = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
         foreach (var s in allSwarms)
         {
@@ -104,6 +134,24 @@ public sealed class DachaClock : MonoBehaviour
         if (IsNight == lastNight) return;
         lastNight = IsNight;
         FindFirstObjectByType<DachaTutorial>()?.Market.RefreshAllOrders();
+
+       // ПЧЁЛКИ ДОЛЖНЫ СПАТЬ (проверка)
+        if (IsNight)
+        {
+            var allAudios = FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
+            foreach (var a in allAudios)
+            {
+                // Если в имени объекта есть "Bee", "Pchela", "Swarm" или "Улей" — выключаем звук
+                if (a.gameObject.name.ToLower().Contains("bee") ||
+                    a.gameObject.name.ToLower().Contains("swarm") ||
+                    a.gameObject.name.ToLower().Contains("pchela") ||
+                    a.gameObject.name.ToLower().Contains("улей"))
+                {
+                    a.Stop();
+                }
+            }
+        }
+
         // Фоновый рой прячется на ночь. Пчёлы-сборщицы заканчивают начатый рейс сами.
         for (int i = swarms.Count - 1; i >= 0; i--)
         {
@@ -124,8 +172,6 @@ public sealed class DachaClock : MonoBehaviour
                 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(CycleLength - transition, CycleLength, phase))
                 : Mathf.SmoothStep(1, 0, Mathf.InverseLerp(daylightSeconds - transition, daylightSeconds, phase));
         }
-        if (music != null) music.SetDaylight(daylight);
-        if (sunlight != null)
         {
             float warmth = IsNight ? .18f : .48f;
             Color tint = Color.Lerp(Moonlight, originalSunColor, daylight);
@@ -136,37 +182,38 @@ public sealed class DachaClock : MonoBehaviour
         }
         RenderSettings.ambientIntensity = originalAmbient * Mathf.Lerp(.42f, 1, daylight);
 
+        // --- БЛОК МУЗЫКИ 4 ---
+        if (daySource != null) daySource.volume = daylight * musicVolume * masterVolumeMultiplier;
+        if (nightSource != null) nightSource.volume = (1f - daylight) * musicVolume * masterVolumeMultiplier;
+        // ------------------------------------------
+
         if (sky == null) return;
         sky.SetFloat(SkyExposure, originalExposure * Mathf.Lerp(.34f, 1, daylight));
         if (sky.HasProperty(SkyTint))
             sky.SetColor(SkyTint, Color.Lerp(new Color(.28f, .34f, .56f), originalSkyColor, daylight));
+
+        
     }
 
     private static void SetSwarmActive(ParticleSystem swarm, bool active)
     {
         if (!swarm.gameObject.activeInHierarchy) return;
 
-        // Управляем частицами (как было раньше)
+        // Управляем частицами
         if (active) swarm.Play(false);
         else swarm.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
 
-        // Управляем звуком пчел (сам в шоке)
-        // Ищем AudioSource на этом объекте или его детях
-        AudioSource audio = swarm.GetComponent<AudioSource>();
-        if (audio == null) audio = swarm.GetComponentInChildren<AudioSource>();
-
-        if (audio != null)
+        // Управляем звуком пчел (ищем на самом объекте и на всех детях)
+        AudioSource[] audios = swarm.GetComponentsInChildren<AudioSource>(true);
+        foreach (var audio in audios)
         {
             if (active)
             {
-                // Плавно включаем звук, чтобы не было резкого "ВЖЖЖ, АААААА, ВЬЕТНАААААМ"
-                // просто резко включать — audio.Play();
                 if (!audio.isPlaying) audio.Play();
             }
             else
             {
-                // Резко выключаем или ставим на паузу
-                audio.Stop();
+                audio.Stop(); // Глушим звук
             }
         }
     }
@@ -185,4 +232,41 @@ public sealed class DachaClock : MonoBehaviour
         Destroy(sky);
         sky = null;
     }
+
+    // МЕТОДЫ ТОЖЕ ДЛЯ МУЗЫКИ
+    private IEnumerator FadeInMusic()
+    {
+        masterVolumeMultiplier = 0f;
+
+        if (dayPlaylist != null && dayPlaylist.Length > 0)
+        {
+            daySource.clip = dayPlaylist[dayIndex];
+            daySource.Play();
+        }
+        if (nightPlaylist != null && nightPlaylist.Length > 0)
+        {
+            nightSource.clip = nightPlaylist[nightIndex];
+            nightSource.Play();
+        }
+
+        float t = 0f;
+        while (t < 1f)
+        {
+            t += Time.deltaTime / fadeInSeconds;
+            masterVolumeMultiplier = Mathf.Lerp(0f, 1f, t);
+            yield return null;
+        }
+        masterVolumeMultiplier = 1f;
+    }
+
+    private void CheckMusic(AudioSource src, AudioClip[] playlist, ref int index)
+    {
+        if (playlist == null || playlist.Length == 0) return;
+        if (src == null || src.isPlaying) return;
+
+        index = (index + 1) % playlist.Length;
+        src.clip = playlist[index];
+        src.Play();
+    }
+    // ==========================================
 }
