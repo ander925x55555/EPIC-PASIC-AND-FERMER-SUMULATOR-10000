@@ -1,4 +1,4 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using static WorkshopStyle;
@@ -8,7 +8,7 @@ internal sealed partial class DachaTutorialView
     private const int ChoiceWidth = 420;
     private const int PromptWidth = 380;
     private const int BalanceWidth = 106;
-    private const int ClockWidth = 146;
+    private const int ClockWidth = 168;
     private static readonly Color Gold = new Color32(255, 224, 138, 255);
     private static readonly Color GoldInk = new Color32(83, 65, 37, 255);
     private static readonly Color ToolIdle = new Color32(255, 245, 220, 255);
@@ -29,6 +29,7 @@ internal sealed partial class DachaTutorialView
     private readonly TextMeshProUGUI carryAmount, storedAmount, jarAmount, warehouseNote;
     private readonly TextMeshProUGUI clockFace, clockPhase;
     private readonly Image backdrop, buildToggle;
+    private Image buildToggleFrame;
     private readonly TextMeshProUGUI title, instruction, wallet, buildToggleText, buildHint;
     private Image[] buildRows;
     private TextMeshProUGUI[] buildAmounts;
@@ -51,13 +52,12 @@ internal sealed partial class DachaTutorialView
         backdrop = Fill(root, new Color32(73, 54, 41, 137), true);
 
         choice = Panel("Выбор первых цветов", Center, Center, Vector2.zero, ChoiceWidth, 328);
-        Fill(Box(choice, "Красная кромка", 1, 1, ChoiceWidth - 2, 5), Tomato);
         Heading(choice, "Выбери цветы", 21, 16, 378, 38);
         Text(choice, "Первая клумба и улей бесплатные.", 22, 54, 378, 29, 15, Muted);
         Fill(Box(choice, "Линия над списком", 22, 92, 376, 1), Rule);
 
         prompt = Panel("Подсказка", Vector2.up, Vector2.up, new Vector2(22, -22), PromptWidth, 96);
-        Fill(Box(prompt, "Красная кромка", 1, 1, 6, 94), Tomato);
+        WorkshopSkin.Sheet(Fill(Box(prompt, "Красная закладка", 9, 15, 5, 64), Tomato));
         title = Heading(prompt, "", 23, 12, PromptWidth - 43, 33);
         title.enableAutoSizing = true;
         title.fontSizeMin = 19;
@@ -87,21 +87,18 @@ internal sealed partial class DachaTutorialView
         Picture(Box(balance, "Монета", 11, 13, 18, 18), "Монета", GoldInk);
         wallet = Text(balance, "0 мон.", 38, 0, 58, 45, 15, GoldInk, true);
 
-        clockPanel = Panel("Время суток", TopRight, TopRight, new Vector2(-21, -22), ClockWidth, 45);
-        Fill(Box(clockPanel, "Красная кромка", 1, 1, 4, 43), Tomato);
-        clockFace = Text(clockPanel, "", 12, 2, 124, 21, 15, Headline, true);
-        clockPhase = Text(clockPanel, "", 12, 21, 124, 19, 12, Muted);
+        clockPanel = Panel("Время суток", TopRight, TopRight, new Vector2(-21, -22), ClockWidth, 52);
+        clockFace = Text(clockPanel, "", 15, 5, ClockWidth - 30, 22, 15, Headline, true);
+        clockPhase = Text(clockPanel, "", 15, 27, ClockWidth - 30, 19, 12, Muted);
 
         var corner = Vector2.right;
         var toggleRect = Rect(root, "Кнопка строительства", corner, corner,
             new Vector2(-21, 20), new Vector2(174, 45));
-        Rounded(Fill(toggleRect, Border));
+
         buildToggle = Fill(Box(toggleRect, "Строительство", 1, 1, 172, 43), Paper, true);
-        Rounded(buildToggle);
         buildToggleText = Text(buildToggle.rectTransform, "Строительство", 0, 0, 172, 43, 15,
             Headline, true, TextAlignmentOptions.Center);
-        buildPanel = Panel("Режим строительства", corner, corner, new Vector2(-21, 74), 293, 295);
-        Fill(Box(buildPanel, "Красная кромка", 1, 1, 291, 5), Tomato);
+        buildPanel = Panel("Режим строительства", corner, corner, new Vector2(-21, 74), 293, 324);
         Heading(buildPanel, "Строительство", 18, 10, 250, 31);
         buildHint = Text(buildPanel, "", 19, 45, 254, 43, 13, Muted, alignment: TextAlignmentOptions.TopLeft);
         buildHint.textWrappingMode = TextWrappingModes.Normal;
@@ -111,7 +108,6 @@ internal sealed partial class DachaTutorialView
         veil.anchorMax = Vector2.one;
         warehouseBackdrop = Fill(veil, new Color32(57, 39, 29, 128), true);
         warehouse = Panel("Склад сарая", Center, Center, Vector2.zero, 437, 280);
-        Fill(Box(warehouse, "Красная кромка", 1, 1, 435, 5), Tomato);
         Heading(warehouse, "Склад сарая", 19, 13, 327, 35);
         warehouseClose = Box(warehouse, "Закрыть склад", 385, 15, 33, 32);
         var closeFace = Fill(warehouseClose, ToolIdle, true);
@@ -125,7 +121,7 @@ internal sealed partial class DachaTutorialView
         for (int i = 0; i < jarSlots.Length; i++)
             jarSlots[i] = MakeSlot("Банка", i, 158);
         warehouseNote = Text(warehouse, "", 21, 197, 395, 24, 14, Muted);
-        openWorkbench = WorkshopButton(warehouse, "К столу для мёда", 21, 232, 395, 34, OpenWorkbench);
+        openWorkbench = WorkshopButton(warehouse, "К столу для мёда", 21, 232, 395, 34, OpenWorkbench, honey: true);
         CloseWarehouse();
     }
 
@@ -202,6 +198,8 @@ internal sealed partial class DachaTutorialView
     private void BuildInventory()
     {
         AddButton(buildToggle).onClick.AddListener(tutorial.ToggleBuildMenu);
+        buildToggleFrame = WorkshopSkin.HoneyFrame(buildToggle.rectTransform);
+        BuildRemovalControls();
         var products = tutorial.Market.Products;
         buildRows = new Image[products.Count];
         buildAmounts = new TextMeshProUGUI[products.Count];
@@ -227,9 +225,11 @@ internal sealed partial class DachaTutorialView
         backdrop.enabled = choosing;
         choice.gameObject.SetActive(choosing);
         bool building = tutorial.Expansion.IsOpen;
+        bool removing = tutorial.Expansion.IsRemoving;
+        bool moving = tutorial.Expansion.IsMoving;
         var selection = tutorial.Expansion.Selection;
         bool newOrder = tutorial.Market.HasUnreadLargeOrder;
-        prompt.gameObject.SetActive(!choosing && (building ? selection != null :
+        prompt.gameObject.SetActive(!choosing && (building ? selection != null || removing || moving :
             step != DachaTutorial.Step.Done || !tutorial.Market.FirstStageComplete || feedback != null));
         bool toolsAvailable = step >= DachaTutorial.Step.Water;
         toolbar.gameObject.SetActive(toolsAvailable);
@@ -248,10 +248,11 @@ internal sealed partial class DachaTutorialView
             return;
         }
 
+        RefreshBuildMenu();
         FitHud(hiveCard);
+        if (RemovalDialogOpen) FitRemovalCard();
         RefreshWorkbench();
         RefreshClock();
-        RefreshBuildMenu();
         wallet.text = $"{coins} мон.";
         (string heading, string detail) = step switch
         {
@@ -270,7 +271,18 @@ internal sealed partial class DachaTutorialView
                 $"С цветами {tutorial.Market.PlantedBeds}/{DachaMarket.FirstStageBedTarget}. Затем откроется большой заказ."),
             _ => ("Пасека", "")
         };
-        if (building && selection != null)
+        if (moving)
+        {
+            title.text = "Перемещение";
+            instruction.text = placementHint != null && tutorial.PreviewingMove
+                ? $"{placementHint} · ПКМ — отмена" : "ЛКМ по клумбе или улью · ПКМ — выйти";
+        }
+        else if (removing)
+        {
+            title.text = "Удаление объектов";
+            instruction.text = feedback ?? "ЛКМ по клумбе или улью · ПКМ — выйти";
+        }
+        else if (building && selection != null)
         {
             title.text = selection.Name;
             instruction.text = tutorial.Expansion.IsPlanting
@@ -335,6 +347,7 @@ internal sealed partial class DachaTutorialView
         var expansion = tutorial.Expansion;
         bool open = expansion.IsOpen;
         buildToggle.color = open ? Tomato : Paper;
+        buildToggleFrame.sprite = WorkshopSkin.ButtonFrame(open);
         buildToggleText.color = open ? Color.white : Headline;
         buildToggleText.text = open ? "Закрыть стройку" : "Строительство";
         if (!buildPanel.gameObject.activeSelf) return;
@@ -352,13 +365,26 @@ internal sealed partial class DachaTutorialView
             buildAmounts[i].text = $"×{product.InStock}";
         }
 
-        buildHint.text = tutorial.Market.HasUnreadLargeOrder ? "Пришёл большой заказ. Загляни на компьютер."
+        float toolY = 88 + displayed * 36;
+        buildPanel.sizeDelta = new Vector2(buildPanel.sizeDelta.x, toolY + 51);
+        ((RectTransform)moveToggle.transform).anchoredPosition = new Vector2(18, -toolY);
+        ((RectTransform)removalToggle.transform).anchoredPosition = new Vector2(69, -toolY);
+        ((Image)removalToggle.targetGraphic).color = expansion.IsRemoving ? new Color32(134, 44, 29, 255) : Tomato;
+        ((Image)moveToggle.targetGraphic).color = expansion.IsMoving ? new Color32(46, 82, 62, 255) : new Color32(84, 113, 88, 255);
+        buildHint.text = expansion.IsMoving ? (tutorial.PreviewingMove ? "Выбери свободную клетку." : "Выбери объект для переноса.")
+            : expansion.IsRemoving ? "Щёлкни по объекту на участке."
+            : tutorial.Market.HasUnreadLargeOrder ? "Пришёл большой заказ. Загляни на компьютер."
             : displayed == 0 ? "Купи предметы в магазине на компьютере."
             : "Выбери купленный предмет или семена.";
     }
 
     public void HandleMouseDown(Vector2 cursor)
     {
+        if (RemovalDialogOpen)
+        {
+            HandleRemovalDialogClick(cursor);
+            return;
+        }
         if (workbench.gameObject.activeInHierarchy)
         {
             foreach (var button in workbenchButtons)
@@ -390,6 +416,16 @@ internal sealed partial class DachaTutorialView
             tutorial.ToggleBuildMenu();
             return;
         }
+        if (Contains((RectTransform)moveToggle.transform, cursor))
+        {
+            tutorial.Expansion.ToggleMove();
+            return;
+        }
+        if (Contains((RectTransform)removalToggle.transform, cursor))
+        {
+            tutorial.Expansion.ToggleRemoval();
+            return;
+        }
         var products = tutorial.Market.Products;
         for (int i = 0; i < buildRows.Length; i++)
             if (Contains(buildRows[i].rectTransform, cursor))
@@ -400,7 +436,7 @@ internal sealed partial class DachaTutorialView
     }
 
     public bool ContainsHud(Vector2 cursor) =>
-        SessionBlocksInput || Contains(menuToggle, cursor) || closedModalFrame == Time.frameCount ||
+        SessionBlocksInput || RemovalDialogOpen || zoomDragging || (zoomPanel != null && Contains(zoomPanel, cursor)) || Contains(menuToggle, cursor) || closedModalFrame == Time.frameCount ||
         workbench.gameObject.activeInHierarchy ||
         warehouse.gameObject.activeInHierarchy || Contains(carryPanel, cursor) ||
         Contains(prompt, cursor) || Contains(toolbar, cursor) || Contains(balance, cursor) || Contains(choice, cursor) ||
@@ -423,9 +459,15 @@ internal sealed partial class DachaTutorialView
     private RectTransform Panel(string name, Vector2 anchor, Vector2 pivot, Vector2 position, int width, int height)
     {
         var panel = Rect(root, name, anchor, pivot, position, new Vector2(width, height));
-        Fill(Box(panel, "Тень", 2, 4, width, height), PanelShadow);
-        Fill(Box(panel, "Рамка", 0, 0, width, height), Border, true);
-        Fill(Box(panel, "Бумага", 1, 1, width - 2, height - 2), Paper);
+        WorkshopSkin.Sheet(Fill(Box(panel, "Тень", 2, 4, width, height), PanelShadow));
+        WorkshopSkin.Sheet(Fill(Box(panel, "Рамка", 0, 0, width, height), Border, true));
+        WorkshopSkin.Sheet(Fill(Box(panel, "Бумага", 1, 1, width - 2, height - 2), Paper));
+        foreach (RectTransform layer in panel)
+        {
+            layer.anchorMin = Vector2.zero;
+            layer.anchorMax = Vector2.one;
+            layer.sizeDelta -= panel.sizeDelta;
+        }
         return panel;
     }
 
@@ -477,6 +519,7 @@ internal sealed partial class DachaTutorialView
 
     private static Button AddButton(Image face, Color? hoverAccent = null)
     {
+        WorkshopSkin.Button(face);
         var button = face.gameObject.AddComponent<Button>();
         button.targetGraphic = face;
         button.transition = Selectable.Transition.None;

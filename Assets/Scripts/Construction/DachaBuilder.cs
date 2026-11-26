@@ -23,7 +23,7 @@ public sealed class DachaBuilder : MonoBehaviour
     private Vector3 startCenter;
     private float groundOffset;
     private Action finished;
-    private bool showPlot;
+    private bool showPlot, movingExisting;
     private MeshFilter[] previewMeshes;
     private GameObject guides;
     private LineRenderer outline;
@@ -45,8 +45,9 @@ public sealed class DachaBuilder : MonoBehaviour
         BuildCellMask();
     }
 
-    public void Begin(Transform objectRoot, Transform groundAnchor, Vector2 footprint, Action onPlaced)
+    public void Begin(Transform objectRoot, Transform groundAnchor, Vector2 footprint, Action onPlaced, bool relocating = false)
     {
+        movingExisting = relocating;
         item = objectRoot;
         anchor = groundAnchor;
         halfSize = footprint * .5f;
@@ -129,7 +130,7 @@ public sealed class DachaBuilder : MonoBehaviour
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         if (count == overlaps.Length) return false;
         for (int i = 0; i < count; i++)
-            if (overlaps[i] != ground) return false;
+            if (overlaps[i] != ground && !(movingExisting && overlaps[i].transform.IsChildOf(item))) return false;
         return true;
     }
 
@@ -143,22 +144,27 @@ public sealed class DachaBuilder : MonoBehaviour
     private void Place(Vector3 center)
     {
         item.position += center - anchor.position;
-        // Вырезаем занятую область в навигации, которая была построена для пустого участка.
-        var blocker = new GameObject("Препятствие для навигации");
-        blocker.transform.position = center;
-        blocker.transform.SetParent(item, true);
-        var obstacle = blocker.AddComponent<NavMeshObstacle>();
-        obstacle.shape = NavMeshObstacleShape.Box;
-        obstacle.center = new Vector3(0, .5f, 0);
-        obstacle.size = new Vector3(2 * halfSize.x, 1f, 2 * halfSize.y);
-        obstacle.carving = true;
-        obstacle.carveOnlyStationary = false;
+        // При переносе препятствие уже едет вместе с объектом.
+        if (!movingExisting) AddNavigationObstacle(item, center, halfSize * 2f);
         item.gameObject.SetActive(true);
         Physics.SyncTransforms();
 
         var onPlaced = finished;
         ClearPlacement();
         onPlaced?.Invoke();
+    }
+
+    internal static void AddNavigationObstacle(Transform root, Vector3 center, Vector2 footprint)
+    {
+        var blocker = new GameObject("Препятствие для навигации");
+        blocker.transform.position = center;
+        blocker.transform.SetParent(root, true);
+        var obstacle = blocker.AddComponent<NavMeshObstacle>();
+        obstacle.shape = NavMeshObstacleShape.Box;
+        obstacle.center = new Vector3(0, .5f, 0);
+        obstacle.size = new Vector3(footprint.x, 1f, footprint.y);
+        obstacle.carving = true;
+        obstacle.carveOnlyStationary = false;
     }
 
     private void ClearPlacement()
@@ -220,6 +226,8 @@ public sealed class DachaBuilder : MonoBehaviour
         }
     }
 
+    internal System.Collections.Generic.IReadOnlyList<Vector2> FenceOutline => fenceOutline;
+
     private bool InsideFence(float x, float z)
     {
         if (fenceOutline.Length < 3) return true;
@@ -275,26 +283,46 @@ public sealed class DachaBuilder : MonoBehaviour
         return line;
     }
 
-    private void ShowOutline(Vector3 center, bool valid)
+    internal void HighlightTool(Component target, bool moving = false)
+    {
+        if (IsBuilding) return;
+        if (target == null)
+        {
+            outline.enabled = false;
+            return;
+        }
+        Vector3 center = target is DachaPlot plot && plot.Flowers != null
+            ? plot.Flowers.transform.position : target.transform.position;
+        Vector2 size = target is DachaPlot ? new Vector2(.85f, .78f) : new Vector2(.54f, .52f);
+        ShowOutline(center, size, moving ? new Color(.55f, .95f, .73f) : new Color(1f, .42f, .26f));
+    }
+
+    private void ShowOutline(Vector3 center, bool valid) =>
+        ShowOutline(center, halfSize, valid ? new Color(.53f, 1f, .42f) : new Color(1f, .37f, .29f));
+
+    private void ShowOutline(Vector3 center, Vector2 size, Color color)
     {
         float x = center.x;
         float z = center.z;
         outline.enabled = true;
-        outline.startColor = outline.endColor = valid ? new Color(.53f, 1f, .42f) : new Color(1f, .37f, .29f);
+        outline.startColor = outline.endColor = color;
         Vector3 lift = Vector3.up * .035f;
-        outline.SetPosition(0, GuidePoint(x - halfSize.x, z - halfSize.y) + lift);
-        outline.SetPosition(1, GuidePoint(x - halfSize.x, z + halfSize.y) + lift);
-        outline.SetPosition(2, GuidePoint(x + halfSize.x, z + halfSize.y) + lift);
-        outline.SetPosition(3, GuidePoint(x + halfSize.x, z - halfSize.y) + lift);
+        outline.SetPosition(0, GuidePoint(x - size.x, z - size.y) + lift);
+        outline.SetPosition(1, GuidePoint(x - size.x, z + size.y) + lift);
+        outline.SetPosition(2, GuidePoint(x + size.x, z + size.y) + lift);
+        outline.SetPosition(3, GuidePoint(x + size.x, z - size.y) + lift);
     }
 
     private void DrawPreview(Vector3 offset)
     {
+        if (previewMeshes == null) return;
+
         // Рисуем меши предпросмотра, пока сам объект выключен и его коллайдеры не мешают установке.
         var translation = Matrix4x4.Translate(offset);
         foreach (var filter in previewMeshes)
         {
-            if (filter.sharedMesh == null || !filter.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled)
+            if (filter == null || (movingExisting && !filter.gameObject.activeInHierarchy) ||
+                filter.sharedMesh == null || !filter.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled)
                 continue;
             var materials = renderer.sharedMaterials;
             for (int i = 0; i < filter.sharedMesh.subMeshCount && i < materials.Length; i++)

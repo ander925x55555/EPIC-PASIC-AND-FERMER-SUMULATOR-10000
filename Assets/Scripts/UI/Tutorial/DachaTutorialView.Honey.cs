@@ -32,7 +32,6 @@ internal sealed partial class DachaTutorialView
     {
         packing = new HoneyPacking(tutorial.Shed);
         workbench = Panel("Стол для мёда", Center, Center, Vector2.zero, 680, 412);
-        Fill(Box(workbench, "Красная кромка", 1, 1, 678, 5), Tomato);
         Heading(workbench, "Стол для мёда", 20, 13, 500, 38);
         packingFooter = Text(workbench, "", 21, 365, 630, 32, 15, Muted);
         workbenchButtons.Add(WorkshopButton(workbench, "×", 626, 15, 33, 32, CloseWorkbench, false));
@@ -70,7 +69,7 @@ internal sealed partial class DachaTutorialView
 
         pressPad = Box(workbench, "Нажать пресс", 442, 156, 216, 55);
         var pressFace = Fill(pressPad, Headline, true);
-        Rounded(pressFace);
+        WorkshopSkin.Button(pressFace);
         WorkshopButtonFeedback.Attach(pressFace, Gold, alternateTarget: pressTarget);
         pressText = Text(pressPad, "Зажми ЛКМ", 0, 0, 216, 55, 16, Color.white, true, TextAlignmentOptions.Center);
         packingSegments = new Image[3];
@@ -133,12 +132,12 @@ internal sealed partial class DachaTutorialView
         Rect(workbenchImage.rectTransform, name, Vector2.zero, Center, Vector2.zero, new Vector2(width, height));
 
     private Button WorkshopButton(RectTransform parent, string text, int x, int y, int width, int height,
-        UnityAction action, bool primary = true, bool showText = true)
+        UnityAction action, bool primary = true, bool showText = true, bool honey = false)
     {
         var rect = Box(parent, text, x, y, width, height);
         var face = Fill(rect, primary ? Headline : ToolIdle, true);
-        Rounded(face);
         var button = AddButton(face, primary ? Gold : Tomato);
+        if (honey) WorkshopSkin.HoneyFrame(rect, pale: primary);
         button.transition = Selectable.Transition.ColorTint;
         button.onClick.AddListener(action);
         if (showText)

@@ -19,6 +19,9 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
     public bool IsGathering => inFlight;
     public bool IsRestingAtNight => clock != null && clock.IsNight && !inFlight;
 
+    private readonly HiveColony colony = new HiveColony();
+    internal int ColonyBees => colony.Bees;
+
     private DachaClock clock;
     private Transform courier;
     private bool tutorialProduction;
@@ -27,14 +30,21 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
     private bool carryingPollen;
     private float tripProgress;
     private double nextDeparture;
-    private Vector3 hivePoint;
-    private Vector3 flowerPoint;
 
     private void OnEnable() => nextDeparture = Time.timeAsDouble + .75;
 
     internal void PrepareNewHive() => flowerBed = null;
 
     internal void SetClock(DachaClock time) => clock = time;
+
+    internal void ClearBed()
+    {
+        if (flowerBed != null) flowerBed.Unlink(this);
+        flowerBed = null;
+        inFlight = carryingPollen = false;
+        PollenInHive = 0;
+        if (courier != null) courier.gameObject.SetActive(false);
+    }
 
     internal bool TryAssignBed(FlowerBed bed)
     {
@@ -58,8 +68,33 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         nextDeparture = Time.timeAsDouble + PauseBetweenTrips;
     }
 
+    internal void Capture(DachaSave.PlacedHive state)
+    {
+        state.pollen = PollenInHive;
+        state.tutorial = tutorialProduction;
+        state.harvests = tutorialHarvestsLeft;
+        state.inFlight = inFlight;
+        state.carryingPollen = carryingPollen;
+        state.tripProgress = tripProgress;
+        state.departure = Mathf.Max(0, (float)(nextDeparture - Time.timeAsDouble));
+        colony.Capture(state);
+    }
+
+    internal void Restore(DachaSave.PlacedHive state)
+    {
+        PollenInHive = Mathf.Clamp(state.pollen, 0, NeededPollen);
+        tutorialProduction = state.tutorial;
+        tutorialHarvestsLeft = state.harvests;
+        inFlight = Bed != null && state.inFlight;
+        carryingPollen = inFlight && state.carryingPollen;
+        tripProgress = Mathf.Clamp01(state.tripProgress);
+        nextDeparture = Time.timeAsDouble + state.departure;
+        colony.Restore(state);
+    }
+
     private void Update()
     {
+        colony.Tick(Time.deltaTime);
         if (flowerBed == null || IsFull || (tutorialProduction && tutorialHarvestsLeft <= 0)) return;
         if (!inFlight && !TryStartTrip()) return;
 
@@ -90,8 +125,6 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         if (IsRestingAtNight || Time.timeAsDouble < nextDeparture || !flowerBed.CanGather || !flowerBed.TryLink(this))
             return false;
 
-        hivePoint = transform.position + Vector3.up * .95f;
-        flowerPoint = flowerBed.ForagePosition;
         tripProgress = 0;
         inFlight = true;
         return true;
@@ -111,6 +144,9 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
             courier.localScale = Vector3.one * .77f;
         }
 
+        // Обе точки могут переместиться во время рейса в режиме строительства.
+        Vector3 hivePoint = transform.position + Vector3.up * .95f;
+        Vector3 flowerPoint = flowerBed.ForagePosition;
         bool returning = tripProgress >= .5f;
         Vector3 from = returning ? flowerPoint : hivePoint;
         Vector3 to = returning ? hivePoint : flowerPoint;

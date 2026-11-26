@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-internal sealed class DachaMarket
+internal sealed partial class DachaMarket
 {
     internal enum Supply { Bed, Hive, Seeds }
     internal enum OrderKind { Combs, Jars }
@@ -87,6 +87,7 @@ internal sealed class DachaMarket
         }
 
         internal void Advance() => Deliveries++;
+        internal void RestoreDeliveries(int count) => Deliveries = count;
         internal void MarkCompleted() => Completed = true;
         internal void MarkAvailable() => Completed = false;
     }

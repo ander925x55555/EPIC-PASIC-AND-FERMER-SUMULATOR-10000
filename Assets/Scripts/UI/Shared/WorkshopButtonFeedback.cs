@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using GraphicOutline = UnityEngine.UI.Outline;
 
 [DisallowMultipleComponent]
 internal sealed class WorkshopButtonFeedback : BaseMeshEffect
@@ -13,7 +12,8 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
     private static GameObject hoverTarget;
     private static int hoverFrame = -1;
 
-    private GraphicOutline outline;
+    private Image hoverArt;
+    private bool growsOnHover;
     private Selectable control;
     private GraphicRaycaster raycaster;
     private GameObject alternateTarget;
@@ -28,9 +28,13 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
         feedback.control = control;
         feedback.raycaster = face.GetComponentInParent<GraphicRaycaster>();
         feedback.alternateTarget = alternateTarget != null ? alternateTarget.gameObject : null;
-        feedback.outline = face.gameObject.AddComponent<GraphicOutline>();
-        feedback.outline.effectDistance = new Vector2(1.5f, 1.5f);
-        feedback.outline.enabled = false;
+    }
+
+    internal void SetHoverArt(Image art, bool grow)
+    {
+        hoverArt = art;
+        growsOnHover = grow;
+        hoverArt.canvasRenderer.SetAlpha(0f);
     }
 
     private void LateUpdate()
@@ -41,18 +45,13 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
         bool pressed = hovered && Input.GetMouseButton(0);
         float step = 1f - Mathf.Exp(-23f * Time.unscaledDeltaTime);
         float nextHighlight = Damp(highlight, hovered ? 1f : 0f, step);
-        float nextScale = Damp(scale, pressed ? .975f : hovered ? 1.036f : 1f, step);
+        float nextScale = Damp(scale, growsOnHover && hovered ? (pressed ? .985f : 1.035f) : 1f, step);
         if (highlight == nextHighlight && scale == nextScale) return;
 
         highlight = nextHighlight;
         scale = nextScale;
-        outline.enabled = highlight > 0f && graphic.color.a > .9f;
-        if (outline.enabled)
-        {
-            Color rim = accent;
-            rim.a = highlight * (pressed ? .75f : .48f);
-            outline.effectColor = rim;
-        }
+        if (hoverArt != null) hoverArt.canvasRenderer.SetAlpha(highlight);
+        if (growsOnHover) transform.localScale = Vector3.one * scale;
         graphic.SetVerticesDirty();
     }
 
@@ -82,7 +81,8 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
     {
         highlight = 0f;
         scale = 1f;
-        if (outline != null) outline.enabled = false;
+        if (hoverArt != null) hoverArt.canvasRenderer.SetAlpha(0f);
+        if (growsOnHover) transform.localScale = Vector3.one;
         base.OnDisable();
     }
 
@@ -90,15 +90,12 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
     {
         if (!IsActive() || (highlight == 0f && scale == 1f)) return;
 
-        // Меняем только вершины рисунка, оставляя исходный RectTransform для кликов.
-        Vector2 center = graphic.rectTransform.rect.center;
-        float colorMix = highlight * .19f;
+        float colorMix = hoverArt != null ? 0f : highlight * .12f;
+        if (colorMix == 0f) return;
         var vertex = new UIVertex();
         for (int i = 0; i < vertices.currentVertCount; i++)
         {
             vertices.PopulateUIVertex(ref vertex, i);
-            vertex.position.x = center.x + (vertex.position.x - center.x) * scale;
-            vertex.position.y = center.y + (vertex.position.y - center.y) * scale;
             Color color = vertex.color;
             vertex.color = color.a < .01f
                 ? new Color(accent.r, accent.g, accent.b, highlight * .21f)

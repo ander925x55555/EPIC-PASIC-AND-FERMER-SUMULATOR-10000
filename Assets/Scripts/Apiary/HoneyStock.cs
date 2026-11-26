@@ -46,6 +46,25 @@ internal sealed class HoneyStock
         return transferable;
     }
 
+    internal List<DachaSave.StockEntry> Capture()
+    {
+        var entries = new List<DachaSave.StockEntry>();
+        foreach (var pair in counts)
+            entries.Add(new DachaSave.StockEntry { species = pair.Key, count = pair.Value });
+        return entries;
+    }
+
+    internal void Restore(List<DachaSave.StockEntry> entries)
+    {
+        counts.Clear();
+        TotalCount = 0;
+        foreach (var entry in entries)
+        {
+            int amount = Mathf.Min(entry.count, Capacity - TotalCount);
+            if (amount > 0) Add(entry.species, amount);
+        }
+    }
+
     private void Move(int amount, HoneyStock target)
     {
         foreach (string species in new List<string>(counts.Keys))

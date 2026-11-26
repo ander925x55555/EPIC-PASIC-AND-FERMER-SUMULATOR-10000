@@ -109,6 +109,30 @@ public sealed class FlowerBed : MonoBehaviour
         return true;
     }
 
+    internal void Capture(DachaSave.PlacedBed state)
+    {
+        state.species = FlowerName;
+        state.flowerPosition = transform.position;
+        state.flowerRotation = transform.rotation;
+        state.growthStage = GrowthStage;
+        state.growthWaterings = GrowthWateringsDone;
+        state.recoveryWaterings = RecoveryWaterings;
+        state.pollen = Pollen;
+        state.watering = WateringRemaining;
+        state.refill = refillWork;
+    }
+
+    internal void Restore(DachaSave.PlacedBed state)
+    {
+        if (state.growthStage < 3) BeginGrowth();
+        SetGrowthStage(state.growthStage);
+        GrowthWateringsDone = state.growthWaterings;
+        RecoveryWaterings = state.recoveryWaterings;
+        Pollen = Mathf.Clamp(state.pollen, 0, Capacity);
+        nextWatering = Time.timeAsDouble + state.watering;
+        refillWork = state.refill;
+    }
+
     internal bool TryLink(HoneyHive hive)
     {
         if (linkedHive != null && linkedHive != hive) return false;

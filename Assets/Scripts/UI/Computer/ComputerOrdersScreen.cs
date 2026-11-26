@@ -18,13 +18,17 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
     private const float ContentWidth = Width - 48;
     private const float ContentHeight = 330;
     private const int MaxOrderRows = 7;
-    private const int RowHeight = 28;
+    private const int RowHeight = 33;
+    private const int OrderListTop = 36;
+    private const int FeaturedOrderHeight = 38;
 
-    private static readonly Color Navy = new Color32(20, 35, 57, 255);
-    private static readonly Color Line = new Color32(54, 74, 102, 255);
+    private static readonly Color Navy = new Color32(27, 42, 48, 255);
+    private static readonly Color Line = new Color32(55, 72, 74, 255);
+    private static readonly Color OrderPaper = new Color32(38, 56, 59, 255);
+    private static readonly Color OrderButton = new Color32(125, 66, 44, 255);
     private static readonly Color White = new Color32(249, 251, 255, 255);
     private static readonly Color Muted = new Color32(182, 197, 219, 255);
-    private static readonly Color ActiveTab = new Color32(138, 180, 233, 255);
+    private static readonly Color ActiveTab = new Color32(222, 165, 90, 255);
     private static readonly Color Reward = new Color32(241, 198, 132, 255);
     private static readonly Color PriceUp = new Color32(120, 220, 130, 255);
     private static readonly Color PriceDown = new Color32(230, 130, 120, 255);
@@ -178,9 +182,9 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
 
         panel = NewRect("Экран компьютера", overlay);
         panel.sizeDelta = new Vector2(Width, Height);
-        AddImage(Box(panel, "Тень", 3, 5, Width, Height), new Color32(3, 8, 17, 125));
-        AddImage(Box(panel, "Рамка", 0, 0, Width, Height), Line);
-        AddImage(Box(panel, "Фон", 1, 1, Width - 2, Height - 2), Navy);
+        WorkshopSkin.Sheet(AddImage(Box(panel, "Тень", 3, 5, Width, Height), new Color32(3, 8, 17, 125)));
+        WorkshopSkin.Sheet(AddImage(Box(panel, "Рамка", 0, 0, Width, Height), Line));
+        WorkshopSkin.Sheet(AddImage(Box(panel, "Фон", 1, 1, Width - 2, Height - 2), Navy));
 
         Caption(panel, "Компьютер пасеки", 24, 14, 400, 33, 21, White, true);
         if (tutorial != null)
@@ -216,16 +220,16 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         honey = Box(panel, "Продажа мёда и сот", 24, 114, ContentWidth, ContentHeight);
         upgrades = Box(panel, "Прокачки", 24, 114, ContentWidth, ContentHeight);
 
-        Caption(orders, "Заказ", 10, 0, 232, 30, 14, Muted);
+        Caption(orders, "Заказ", 17, 0, 232, 30, 14, Muted);
         Caption(orders, "Наличие", 238, 0, 145, 30, 14, Muted, false, TextAlignmentOptions.Center);
         Caption(orders, "Награда", 392, 0, 92, 30, 14, Muted, false, TextAlignmentOptions.Right);
         AddImage(Box(orders, "Разделитель", 0, 30, ContentWidth, 1), Line);
 
-        repeatOrders = Box(orders, "Обычные заказы", 0, 31, ContentWidth, MaxOrderRows * RowHeight);
+        repeatOrders = Box(orders, "Обычные заказы", 0, OrderListTop, ContentWidth, MaxOrderRows * RowHeight);
 
         if (tutorial != null)
         {
-            introOrders = Box(orders, "Учебный заказ", 0, 31, ContentWidth, 49);
+            introOrders = Box(orders, "Учебный заказ", 0, OrderListTop, ContentWidth, 49);
             firstOrder = AddOrder(introOrders, "Первый заказ", 0, SubmitFirstOrder);
             BuildMarketPages();
             BuildHoneySales();
@@ -244,7 +248,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
             TextAlignmentOptions.Center);
         emptyOrdersNote.textWrappingMode = TextWrappingModes.Normal;
 
-        orderNote = Caption(orders, "", 10, 244, ContentWidth - 20, 35, 14, Muted);
+        orderNote = Caption(orders, "", 10, 244, ContentWidth - 20, 24, 14, Muted);
         orderNote.textWrappingMode = TextWrappingModes.Normal;
     }
 
@@ -292,7 +296,8 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         var price = Caption(row, "", 392, 0, 110, 24, 14, Reward, true, TextAlignmentOptions.Right);
 
         var rect = Box(row, "Продать", 509, 1, 99, 22);
-        var button = ButtonFor(rect, AddImage(rect, new Color32(71, 114, 167, 255)));
+        var button = ButtonFor(rect, AddImage(rect, OrderButton));
+        WorkshopSkin.HoneyFrame(rect, hoverOnly: true, pale: true);
         var colors = button.colors;
         colors.disabledColor = new Color32(126, 135, 149, 175);
         button.colors = colors;
@@ -308,8 +313,8 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         var market = tutorial.Market;
         stageNote = Caption(orders, "", 10, 240, ContentWidth - 20, 22, 15, Reward);
 
-        largeOrderArea = Box(repeatOrders, "Первый этап", 0, 0, ContentWidth, 46);
-        AddImage(largeOrderArea, new Color32(48, 56, 75, 255));
+        largeOrderArea = Box(repeatOrders, "Первый этап", 0, 0, ContentWidth, FeaturedOrderHeight);
+        WorkshopSkin.Sheet(AddImage(largeOrderArea, new Color32(68, 59, 43, 255)));
         largeOrder = AddOrder(largeOrderArea, "Большой заказ", 0, SubmitLargeOrder);
 
         ordinaryList = Box(repeatOrders, "Список заказов", 0, 0, ContentWidth, MaxOrderRows * RowHeight);
@@ -365,7 +370,8 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
             var desc = Caption(row, upgrade.Description, 10, 26, 480, 20, 12, Muted);
 
             var rect = Box(row, "Купить", 509, 3, 99, 24);
-            var button = ButtonFor(rect, AddImage(rect, new Color32(71, 114, 167, 255)));
+            var button = ButtonFor(rect, AddImage(rect, OrderButton));
+            WorkshopSkin.HoneyFrame(rect, hoverOnly: true, pale: true);
             var colors = button.colors;
             colors.disabledColor = new Color32(126, 135, 149, 175);
             button.colors = colors;
@@ -427,23 +433,25 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         string actionName = "Сдать")
     {
         var rowRect = Box(parent, name, 0, index * RowHeight, ContentWidth, RowHeight);
-        AddImage(Box(rowRect, "Разделитель", 0, RowHeight - 1, ContentWidth, 1), Line);
+        WorkshopSkin.Sheet(AddImage(Box(rowRect, "Карточка заказа", 3, 2, ContentWidth - 6, RowHeight - 4),
+            parent == largeOrderArea ? new Color32(86, 66, 43, 255) : OrderPaper));
 
-        var nameLabel = Caption(rowRect, name, 10, 0, 226, RowHeight, 13, White, true);
+        var nameLabel = Caption(rowRect, name, 17, 0, 219, RowHeight, 13, White, true);
         nameLabel.textWrappingMode = TextWrappingModes.Normal;
         nameLabel.enableAutoSizing = true;
         nameLabel.fontSizeMin = 9;
         nameLabel.fontSizeMax = 13;
         nameLabel.verticalAlignment = VerticalAlignmentOptions.Middle;
 
-        var actionRect = Box(rowRect, actionName, 509, 2, 99, 24);
-        var buttonImage = AddImage(actionRect, new Color32(71, 114, 167, 255));
+        var actionRect = Box(rowRect, actionName, 509, 4, 99, RowHeight - 8);
+        var buttonImage = AddImage(actionRect, OrderButton);
         var button = ButtonFor(actionRect, buttonImage);
+        WorkshopSkin.HoneyFrame(actionRect, hoverOnly: true, pale: true);
         var colors = button.colors;
         colors.disabledColor = new Color32(126, 135, 149, 175);
         button.colors = colors;
         if (submit != null) button.onClick.AddListener(submit);
-        var actionText = Caption(actionRect, actionName, 0, 0, 99, 24, 12, White, true, TextAlignmentOptions.Center);
+        var actionText = Caption(actionRect, actionName, 0, 0, 99, RowHeight - 8, 12, White, true, TextAlignmentOptions.Center);
 
         return new OrderRow
         {
@@ -459,7 +467,8 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
     private Button AddAction(RectTransform parent, string text, int x, int y, int width, UnityEngine.Events.UnityAction action)
     {
         var rect = Box(parent, text, x, y, width, 29);
-        var button = ButtonFor(rect, AddImage(rect, new Color32(71, 114, 167, 255)));
+        var button = ButtonFor(rect, AddImage(rect, OrderButton));
+        WorkshopSkin.HoneyFrame(rect, hoverOnly: true, pale: true);
         var colors = button.colors;
         colors.disabledColor = new Color32(126, 135, 149, 175);
         button.colors = colors;
@@ -579,7 +588,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         }
         else
         {
-            RefreshOrderRows();
+            int visibleRows = RefreshOrderRows();
 
             int until = clock != null
                 ? market.MinutesUntilRefresh(clock.MinutesOfDay)
@@ -598,7 +607,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
                 if (emptyOrdersNote != null) emptyOrdersNote.text = "";
             }
 
-            RefreshFirstStage(market);
+            RefreshFirstStage(market, visibleRows);
         }
 
         // ── Мёд ──
@@ -676,7 +685,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         }
     }
 
-    private void RefreshOrderRows()
+    private int RefreshOrderRows()
     {
         var market = tutorial.Market;
         int visible = 0;
@@ -702,22 +711,24 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
             ordinaryOrders[i].Order = null;
             ordinaryOrders[i].Root.gameObject.SetActive(false);
         }
+        return visible;
     }
 
-    private void RefreshFirstStage(DachaMarket market)
+    private void RefreshFirstStage(DachaMarket market, int visibleRows)
     {
         bool showOrder = market.HasLargeOrder || market.FirstStageComplete;
-        int rowArea = MaxOrderRows * RowHeight;
-        int repeatHeight = rowArea + (showOrder ? 46 : 0);
+        int rowArea = visibleRows * RowHeight;
+        int repeatHeight = rowArea + (showOrder ? FeaturedOrderHeight : 0);
 
         repeatOrders.sizeDelta = new Vector2(ContentWidth, repeatHeight);
-        ordinaryList.anchoredPosition = new Vector2(0, showOrder ? -46 : 0);
+        ordinaryList.anchoredPosition = new Vector2(0, showOrder ? -FeaturedOrderHeight : 0);
         ordinaryList.sizeDelta = new Vector2(ContentWidth, rowArea);
         largeOrderArea.gameObject.SetActive(showOrder);
 
-        float notesY = 31 + repeatHeight + 4;
+        // Оставляем место для сообщения о пустом списке и нижних подписей даже при семи заказах.
+        float notesY = Mathf.Max(224, OrderListTop + repeatHeight + 3);
         stageNote.rectTransform.anchoredPosition = new Vector2(10, -notesY);
-        orderNote.rectTransform.anchoredPosition = new Vector2(10, -(notesY + 24));
+        orderNote.rectTransform.anchoredPosition = new Vector2(10, -(notesY + 21));
 
         if (showOrder)
         {
@@ -787,6 +798,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
 
     private Button ButtonFor(RectTransform rect, Image image)
     {
+        WorkshopSkin.Button(image);
         image.raycastTarget = true;
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;

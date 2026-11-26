@@ -21,6 +21,8 @@ public sealed class DachaClock : MonoBehaviour
     [Header("Музыка")]
     [SerializeField] private AudioClip[] dayPlaylist;
     [SerializeField] private AudioClip[] nightPlaylist;
+    [SerializeField] private UnityEngine.Audio.AudioMixerGroup musicGroup;
+    [SerializeField] private UnityEngine.Audio.AudioMixerGroup sfxGroup;
     [SerializeField, Range(0f, 1f)] private float musicVolume = 0.5f;
     [SerializeField, Min(0.1f)] private float fadeInSeconds = 4f;
 
@@ -69,6 +71,7 @@ public sealed class DachaClock : MonoBehaviour
             src.loop = false;
             src.spatialBlend = 0f;
             src.volume = 0f;
+            src.outputAudioMixerGroup = musicGroup;
         }
         // -------------------------------------
 
@@ -95,6 +98,14 @@ public sealed class DachaClock : MonoBehaviour
     }
 
     // Время запускается после выбора первых цветов, чтобы меню не отнимало часть дня.
+    internal double CaptureTime() => elapsed;
+
+    internal void RestoreTime(double time)
+    {
+        elapsed = time;
+        ApplyLighting();
+    }
+
     internal void Begin()
     {
         running = true;

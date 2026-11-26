@@ -25,6 +25,14 @@ public sealed class HoneycombCarry : MonoBehaviour
         return deposited;
     }
 
+    internal System.Collections.Generic.List<DachaSave.StockEntry> Capture() => stock.Capture();
+
+    internal void Restore(System.Collections.Generic.List<DachaSave.StockEntry> entries)
+    {
+        stock.Restore(entries);
+        UpdateVisual();
+    }
+
     private void UpdateVisual()
     {
         if (combVisual != null) combVisual.SetActive(TotalCount > 0);

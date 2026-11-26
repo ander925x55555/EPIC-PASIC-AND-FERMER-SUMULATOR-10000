@@ -1,8 +1,8 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.EventSystems;
 
 [DefaultExecutionOrder(-100)]
-public sealed class DachaTutorial : MonoBehaviour
+public sealed partial class DachaTutorial : MonoBehaviour
 {
     public enum Step { ChooseFlowers, PlaceBed, PlaceHive, Water, Harvest, Deliver, Done }
 
@@ -23,7 +23,8 @@ public sealed class DachaTutorial : MonoBehaviour
 
     [SerializeField] private AudioClip waterSound;
     [SerializeField] private float waterSoundDuration = 2.0f;
-    [SerializeField, Range(0f, 1f)] private float waterVolume = 0.8f; 
+    [SerializeField, Range(0f, 1f)] private float waterVolume = 0.8f;
+    [SerializeField] private UnityEngine.Audio.AudioMixerGroup sfxGroup;
     private AudioSource waterAudioSource;
 
     private HoneyHive firstHive;
@@ -41,12 +42,13 @@ public sealed class DachaTutorial : MonoBehaviour
     public bool OrderDelivered => Market.Unlocked;
     public int Coins => Market.Coins;
     public FlowerBed ChosenFlower => firstHive != null ? firstHive.Bed : null;
+    internal bool PreviewingMove => Expansion.IsMoving && builder.IsBuilding;
     public bool CanDeliver => CurrentStep == Step.Deliver && OrderStock >= FirstOrderAmount;
     public int OrderStock => shed.Stock.CountFor(ChosenFlower);
     public int CarriedCombs => inventory.TotalCount;
     public int StoredCombs => shed.Stock.TotalCount;
     public bool BlocksMovementClick => CurrentStep == Step.ChooseFlowers || builder.ConsumesClick ||
-        (Expansion?.IsPlanting ?? false) || buildMenuClick || IsOverHud(Input.mousePosition);
+        (Expansion != null && (Expansion.IsPlanting || Expansion.IsRemoving || Expansion.IsMoving)) || buildMenuClick || IsOverHud(Input.mousePosition);
     public bool BlocksWorldInteraction => CurrentStep == Step.ChooseFlowers || builder.IsBuilding ||
         (Expansion?.IsOpen ?? false) || Time.frameCount == handledRightClick || IsOverHud(Input.mousePosition);
 
@@ -72,11 +74,13 @@ public sealed class DachaTutorial : MonoBehaviour
         waterAudioSource = gameCamera.gameObject.AddComponent<AudioSource>();
         waterAudioSource.playOnAwake = false;
         waterAudioSource.loop = true; // Зацикливаем, чтобы звук лился, пока льем
-        waterAudioSource.spatialBlend = 0.6f; // 2D звук (слышно везде)
+        waterAudioSource.spatialBlend = 0.6f; // типа 2D звук
+        waterAudioSource.outputAudioMixerGroup = sfxGroup;
         // -------------------------
 
         view = new DachaTutorialView(canvas.transform, clock);
         view.Configure(this, startingHives);
+        view.BuildZoom(gameCamera.GetComponent<FollowPlayer>());
         view.BuildSessionMenu();
         shed.Opened += view.OpenWarehouse;
         builder.IsPointerOverHud = IsOverHud;
@@ -100,6 +104,7 @@ public sealed class DachaTutorial : MonoBehaviour
         // Кнопки меню должны принимать клики и во время паузы, даже без EventSystem.
         if (!pcOpen && UsesDirectUiClicks && Input.GetMouseButtonDown(0))
             view.HandleSessionMouseDown(Input.mousePosition);
+        view.UpdateZoom(!pcOpen && !view.SessionBlocksInput && CurrentStep != Step.ChooseFlowers);
         if (view.SessionBlocksInput) return;
 
         // Следующий шаг открывает запас в сарае. Соты у кота в заказ не входят.
@@ -114,9 +119,27 @@ public sealed class DachaTutorial : MonoBehaviour
     private void HandlePointer()
     {
         Vector2 cursor = Input.mousePosition;
-        if (Input.GetMouseButtonDown(0))
+        bool overHud = IsOverHud(cursor);
+        bool leftClick = Input.GetMouseButtonDown(0);
+        if (view.RemovalDialogOpen)
         {
-            bool overHud = IsOverHud(cursor);
+            if (leftClick && UsesDirectUiClicks) view.HandleMouseDown(cursor);
+            if (Input.GetMouseButtonDown(1)) view.CloseRemovalWarning();
+            return;
+        }
+        if ((Expansion.IsRemoving || Expansion.IsMoving) && !builder.IsBuilding)
+        {
+            var target = overHud ? null : FindPlacedObject(gameCamera.ScreenPointToRay(cursor));
+            builder.HighlightTool(target, Expansion.IsMoving);
+            if (leftClick && target != null)
+            {
+                if (Expansion.IsMoving) Expansion.BeginMove(target);
+                else view.OpenRemovalWarning(target);
+                return;
+            }
+        }
+        if (leftClick)
+        {
             if (UsesDirectUiClicks) view.HandleMouseDown(cursor);
             if (!overHud && Expansion.IsPlanting && !Expansion.TryPlant(FindPlot(gameCamera.ScreenPointToRay(cursor))))
                 ShowFeedback("Выбери пустую клумбу.");
@@ -139,8 +162,16 @@ public sealed class DachaTutorial : MonoBehaviour
         foreach (var hive in startingHives)
         {
             if (hive.Bed != flower) continue;
-            firstHive = hive;
+            // Сорта и образцы остаются в сцене, даже если игрок потом уберёт учебную пару.
+            var source = flower.transform.parent;
+            var bedCopy = Instantiate(source, source.parent, true);
+            bedCopy.name = source.name;
+            var liveFlowers = bedCopy.GetComponentInChildren<FlowerBed>(true);
+            firstHive = Instantiate(hive, hive.transform.parent, true);
+            firstHive.name = hive.name;
+            firstHive.PrepareNewHive();
             firstHive.SetClock(clock);
+            firstHive.TryAssignBed(liveFlowers);
             clock.Begin();
             BeginFirstPair();
             return;
@@ -172,18 +203,22 @@ public sealed class DachaTutorial : MonoBehaviour
         {
             var plot = flowers.transform.parent.gameObject.AddComponent<DachaPlot>();
             plot.Flowers = flowers;
+            Expansion.RegisterPlot(plot);
             clock.RegisterSwarm(plot.transform);
-            // Учебная клумба тоже считается, а её улей резервирует связь до первого вылета.
-            flowers.TryLink(firstHive);
+            // Учебная клумба уже связана с ульем и тоже учитывается в заказе.
             Expansion.RegisterPlanting(flowers);
-            firstHive.PrepareTutorialProduction();
-            CurrentStep = Step.PlaceHive;
-            builder.Begin(firstHive.transform, firstHive.transform, new Vector2(.86f, .84f), () =>
-            {
-                clock.RegisterSwarm(firstHive.transform);
-                apiaryHud.Register(flowers, firstHive);
-                CurrentStep = Step.Water;
-            });
+            BeginFirstHivePlacement();
+        });
+    }
+
+    private void BeginFirstHivePlacement()
+    {
+        firstHive.PrepareTutorialProduction();
+        CurrentStep = Step.PlaceHive;
+        builder.Begin(firstHive.transform, firstHive.transform, new Vector2(.86f, .84f), () =>
+        {
+            Expansion.RegisterHive(firstHive);
+            CurrentStep = Step.Water;
         });
     }
 
@@ -249,6 +284,15 @@ public sealed class DachaTutorial : MonoBehaviour
         return Physics.Raycast(ray, out var hit, gameCamera.farClipPlane,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
             ? hit.collider.GetComponentInParent<DachaPlot>() : null;
+    }
+
+    private Component FindPlacedObject(Ray ray)
+    {
+        if (!Physics.Raycast(ray, out var hit, gameCamera.farClipPlane,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)) return null;
+        Component target = hit.collider.GetComponentInParent<DachaPlot>();
+        if (target == null) target = hit.collider.GetComponentInParent<HoneyHive>();
+        return Expansion.IsPlaced(target) ? target : null;
     }
 
     private bool IsOverHud(Vector2 cursor)

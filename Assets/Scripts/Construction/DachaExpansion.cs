@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-internal sealed class DachaExpansion
+internal sealed partial class DachaExpansion
 {
     public event System.Action<int> PlantingCountChanged;
     private static readonly Vector2 BedFootprint = new Vector2(1.58f, 1.45f);
@@ -12,11 +12,14 @@ internal sealed class DachaExpansion
     private readonly ApiaryHud hud;
     private readonly DachaClock clock;
     private readonly HoneyHive[] templates;
-    private readonly List<HoneyHive> newHives = new List<HoneyHive>();
+    private readonly List<HoneyHive> hives = new List<HoneyHive>();
+    private readonly HashSet<DachaPlot> plots = new HashSet<DachaPlot>();
     private readonly List<FlowerBed> plantings = new List<FlowerBed>();
     private GameObject pendingObject;
 
     public bool IsOpen { get; private set; }
+    public bool IsMoving { get; private set; }
+    public bool IsRemoving { get; private set; }
     public DachaMarket.Product Selection { get; private set; }
     public bool IsPlanting => Selection?.Kind == DachaMarket.Supply.Seeds;
 
@@ -57,6 +60,10 @@ internal sealed class DachaExpansion
 
     public void CancelSelection()
     {
+        if (IsMoving && builder.IsBuilding) builder.Cancel();
+        if (IsRemoving || IsMoving) builder.HighlightTool(null);
+        IsMoving = false;
+        IsRemoving = false;
         if (pendingObject != null)
         {
             builder.Cancel();
@@ -73,20 +80,105 @@ internal sealed class DachaExpansion
             return false;
 
         var source = product.Flowers;
+        var flowers = AddFlower(plot, source, plot.transform.position, source.transform.rotation, true);
+        product.InStock--;
+        Selection = null;
+        RegisterPlanting(flowers);
+        return true;
+    }
+
+    private static FlowerBed AddFlower(DachaPlot plot, FlowerBed source, Vector3 position, Quaternion rotation, bool plant)
+    {
         // Настраиваем модель до её первого кадра, чтобы на грядке сразу появился росток.
         var holder = new GameObject(source.FlowerName);
         holder.SetActive(false);
         holder.transform.SetParent(plot.transform, false);
         var flowers = Object.Instantiate(source, holder.transform, false);
-        flowers.transform.SetPositionAndRotation(plot.transform.position, source.transform.rotation);
+        flowers.transform.SetPositionAndRotation(position, rotation);
         flowers.transform.localScale = source.transform.lossyScale;
-        flowers.BeginGrowth();
+        if (plant) flowers.BeginGrowth();
         flowers.gameObject.SetActive(true);
         plot.Flowers = flowers;
         holder.SetActive(true);
-        product.InStock--;
-        Selection = null;
-        RegisterPlanting(flowers);
+        return flowers;
+    }
+
+    internal void RegisterPlot(DachaPlot plot) => plots.Add(plot);
+
+    internal void RegisterHive(HoneyHive hive)
+    {
+        hives.Add(hive);
+        clock.RegisterSwarm(hive.transform);
+        PairHivesAndBeds();
+        hud.Register(hive.Bed, hive);
+    }
+
+    internal void ToggleRemoval()
+    {
+        if (!IsOpen) return;
+        bool turnOn = !IsRemoving;
+        CancelSelection();
+        IsRemoving = turnOn;
+    }
+
+    internal void ToggleMove()
+    {
+        if (!IsOpen) return;
+        bool turnOn = !IsMoving;
+        CancelSelection();
+        IsMoving = turnOn;
+    }
+
+    internal bool BeginMove(Component target)
+    {
+        if (!IsMoving || builder.IsBuilding || !IsPlaced(target)) return false;
+        var plot = target as DachaPlot;
+        var anchor = plot != null && plot.Flowers != null ? plot.Flowers.transform : target.transform;
+        // Существующий объект остаётся на месте до выбора клетки. Его запасы и связи сохраняются.
+        builder.Begin(target.transform, anchor, plot != null ? BedFootprint : HiveFootprint,
+            () => IsMoving = false, relocating: true);
+        return true;
+    }
+
+    internal bool IsPlaced(Component target)
+    {
+        if (!IsOpen || target == null || !target.gameObject.activeInHierarchy) return false;
+        return target switch
+        {
+            DachaPlot plot => plots.Contains(plot),
+            HoneyHive hive => hives.Contains(hive),
+            _ => false
+        };
+    }
+
+    internal bool TryRemove(Component target)
+    {
+        if (!IsRemoving || !IsPlaced(target)) return false;
+
+        if (target is HoneyHive hive)
+        {
+            hives.Remove(hive);
+            hud.Unregister(hive);
+            hive.ClearBed();
+        }
+        else if (target is DachaPlot plot)
+        {
+            plots.Remove(plot);
+            if (plot.Flowers != null)
+            {
+                plantings.Remove(plot.Flowers);
+                hud.Unregister(plot.Flowers);
+                foreach (var linked in hives)
+                    if (linked.Bed == plot.Flowers) linked.ClearBed();
+                PlantingCountChanged?.Invoke(plantings.Count);
+            }
+        }
+
+        // Выключаем коллайдеры сразу, чтобы освободить клетку до конца кадра.
+        target.gameObject.SetActive(false);
+        Object.Destroy(target.gameObject);
+        builder.HighlightTool(null);
+        PairHivesAndBeds();
         return true;
     }
 
@@ -100,7 +192,7 @@ internal sealed class DachaExpansion
         PlantingCountChanged?.Invoke(plantings.Count);
     }
 
-    private void BeginBed(DachaMarket.Product product)
+    private GameObject CreateEmptyBed()
     {
         var reference = FreeTemplate().Bed;
         var bed = new GameObject("Клумба", typeof(DachaPlot));
@@ -115,35 +207,42 @@ internal sealed class DachaExpansion
                 swarm.gameObject.SetActive(false);
         }
 
+        return bed;
+    }
+
+    private void BeginBed(DachaMarket.Product product)
+    {
+        var bed = CreateEmptyBed();
         pendingObject = bed;
-        builder.Begin(bed.transform, bed.transform, BedFootprint, () => CompletePlacement(product));
+        builder.Begin(bed.transform, bed.transform, BedFootprint, () =>
+        {
+            CompletePlacement(product);
+            RegisterPlot(bed.GetComponent<DachaPlot>());
+        });
     }
 
     private void BeginHive(DachaMarket.Product product)
     {
-        var template = FreeTemplate();
-        var hive = Object.Instantiate(template, template.transform.parent);
-        hive.name = "Улей";
-        hive.PrepareNewHive();
-        hive.SetClock(clock);
+        var hive = CreateHive(FreeTemplate());
         pendingObject = hive.gameObject;
         builder.Begin(hive.transform, hive.transform, HiveFootprint, () =>
         {
             CompletePlacement(product);
-            newHives.Add(hive);
-            clock.RegisterSwarm(hive.transform);
-            PairHivesAndBeds();
-            hud.Register(hive.Bed, hive);
+            RegisterHive(hive);
         });
     }
 
-    // Обучение использует одну пару. Остальные две остаются образцами для строительства.
-    private HoneyHive FreeTemplate()
+    private HoneyHive CreateHive(HoneyHive template)
     {
-        foreach (var hive in templates)
-            if (!hive.gameObject.activeSelf) return hive;
-        throw new System.InvalidOperationException("No inactive apiary template.");
+        var hive = Object.Instantiate(template, template.transform.parent);
+        hive.name = "Улей";
+        hive.PrepareNewHive();
+        hive.SetClock(clock);
+        return hive;
     }
+
+    // Исходные модели остаются выключенными и используются как шаблоны.
+    private HoneyHive FreeTemplate() => templates[0];
 
     private void CompletePlacement(DachaMarket.Product product)
     {
@@ -160,7 +259,7 @@ internal sealed class DachaExpansion
             HoneyHive closestHive = null;
             FlowerBed closestBed = null;
             float shortest = float.PositiveInfinity;
-            foreach (var hive in newHives)
+            foreach (var hive in hives)
             {
                 if (hive.Bed != null) continue;
                 foreach (var bed in plantings)

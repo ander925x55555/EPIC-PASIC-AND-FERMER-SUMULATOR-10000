@@ -1,4 +1,4 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -12,7 +12,12 @@ internal sealed partial class DachaTutorialView
     private SessionPage sessionPage;
     private RectTransform sessionLayer, sessionOverlay, sessionCard, menuToggle;
     private Button playSession, quitSession, continueSession, restartSession, returnToTitle, confirmSession, cancelSession;
+    private Button saveSession, loadSession;
     private Button[] sessionButtons;
+    private MasterVolume sessionVolume;
+    private RectTransform volumeRow, volumeTrack, volumeThumb;
+    private TextMeshProUGUI volumeReadout;
+    private bool adjustingVolume;
     private TextMeshProUGUI sessionTitle, sessionDetail;
     private bool ownsPause, reloading;
     private float previousTimeScale;
@@ -30,16 +35,16 @@ internal sealed partial class DachaTutorialView
         menuToggle = Rect(sessionLayer, "Кнопка меню", TopRight, TopRight,
             new Vector2(-21, -78), new Vector2(88, 39));
         var toggleButton = WorkshopButton(menuToggle, "Меню", 0, 0, 88, 39,
-            () => ShowSessionPage(SessionPage.Pause), false);
+            () => ShowSessionPage(SessionPage.Pause), false, honey: true);
 
         sessionOverlay = Rect(sessionLayer, "Фон главного меню", Center, Center, Vector2.zero, Vector2.zero);
         sessionOverlay.anchorMin = Vector2.zero;
         sessionOverlay.anchorMax = Vector2.one;
         Fill(sessionOverlay, new Color32(30, 39, 25, 154), true);
 
-        sessionCard = Panel("Карточка меню", Center, Center, Vector2.zero, 392, 296);
+        sessionCard = Panel("Карточка меню", Center, Center, Vector2.zero, 392, 378);
         sessionCard.SetParent(sessionOverlay, false);
-        Fill(Box(sessionCard, "Красная кромка", 1, 1, 390, 5), Tomato);
+        Rounded(Fill(Box(sessionCard, "Красная закладка", 176, 16, 40, 3), Tomato));
         sessionTitle = Heading(sessionCard, "", 20, 25, 352, 55);
         sessionTitle.alignment = TextAlignmentOptions.Center;
         sessionTitle.fontSize = 36;
@@ -52,10 +57,10 @@ internal sealed partial class DachaTutorialView
         Fill(Box(sessionCard, "Линия", 38, 145, 316, 1), Rule);
 
         playSession = WorkshopButton(sessionCard, "Играть", 38, 164, 316, 44,
-            () => ShowSessionPage(SessionPage.Playing));
-        quitSession = WorkshopButton(sessionCard, "Выход", 38, 222, 316, 38, Application.Quit, false);
+            () => ShowSessionPage(SessionPage.Playing), honey: true);
+        quitSession = WorkshopButton(sessionCard, "Выход", 38, 264, 316, 34, Application.Quit, false);
         continueSession = WorkshopButton(sessionCard, "Продолжить", 38, 164, 316, 44,
-            () => ShowSessionPage(SessionPage.Playing));
+            () => ShowSessionPage(SessionPage.Playing), honey: true);
         restartSession = WorkshopButton(sessionCard, "Начать заново", 38, 222, 153, 38,
             () => ShowSessionPage(SessionPage.Restart), false);
         returnToTitle = WorkshopButton(sessionCard, "Главное меню", 201, 222, 153, 38,
@@ -64,9 +69,29 @@ internal sealed partial class DachaTutorialView
         cancelSession = WorkshopButton(sessionCard, "Отмена", 38, 222, 316, 38,
             () => ShowSessionPage(SessionPage.Pause), false);
 
+        saveSession = WorkshopButton(sessionCard, "Сохранить игру", 38, 264, 316, 34,
+            () => sessionDetail.text = tutorial.TrySaveProgress()
+                ? "Игра сохранена." : "Не удалось сохранить игру.", false);
+        loadSession = WorkshopButton(sessionCard, "Загрузить игру", 38, 215, 316, 38, () =>
+        {
+            if (tutorial.TryLoadProgress()) ShowSessionPage(SessionPage.Playing);
+            else sessionDetail.text = "Файл сохранения не удалось загрузить.";
+        }, false);
+        sessionVolume = UnityEngine.Object.FindAnyObjectByType<MasterVolume>();
+        if (sessionVolume != null)
+        {
+            volumeRow = Box(sessionCard, "Настройка звука", 38, 314, 316, 48);
+            Text(volumeRow, "Громкость", 0, 0, 170, 23, 15, Headline, true);
+            volumeReadout = Text(volumeRow, "", 235, 0, 81, 23, 14, Muted, true, TextAlignmentOptions.Right);
+            volumeTrack = Box(volumeRow, "Громкость · ползунок", 0, 24, 316, 24);
+            WorkshopSkin.Button(Fill(Box(volumeTrack, "Направляющая", 0, 8, 316, 8), Rule));
+            volumeThumb = Box(volumeTrack, "Бегунок", 0, 3, 18, 18);
+            WorkshopSkin.Button(Fill(volumeThumb, Tomato));
+        }
+
         sessionButtons = new[]
         {
-            toggleButton, playSession, quitSession, continueSession, restartSession, returnToTitle, confirmSession, cancelSession
+            toggleButton, playSession, quitSession, continueSession, restartSession, returnToTitle, confirmSession, cancelSession, saveSession, loadSession
         };
 
         bool skipTitle = openFlowersAfterReload;
@@ -113,11 +138,18 @@ internal sealed partial class DachaTutorialView
         sessionOverlay.gameObject.SetActive(page != SessionPage.Playing);
         playSession.gameObject.SetActive(titlePage);
         quitSession.gameObject.SetActive(titlePage);
+        sessionCard.sizeDelta = new Vector2(392, pausePage ? 378 : 318);
         continueSession.gameObject.SetActive(pausePage);
         restartSession.gameObject.SetActive(pausePage);
         returnToTitle.gameObject.SetActive(pausePage);
         confirmSession.gameObject.SetActive(confirmation);
         cancelSession.gameObject.SetActive(confirmation);
+        saveSession.gameObject.SetActive(pausePage && tutorial.HasSessionProgress);
+        bool canLoad = titlePage && DachaSaveFile.Exists;
+        loadSession.gameObject.SetActive(canLoad);
+        ((RectTransform)quitSession.transform).anchoredPosition = new Vector2(38, canLoad ? -264 : -222);
+        playSession.GetComponentInChildren<TMP_Text>().text = canLoad ? "Новая игра" : "Играть";
+        if (volumeRow != null) volumeRow.gameObject.SetActive(pausePage);
 
         sessionTitle.text = page switch
         {
@@ -126,7 +158,7 @@ internal sealed partial class DachaTutorialView
             SessionPage.Pause => "Пауза",
             _ => "HoneyPaws"
         };
-        sessionDetail.text = confirmation ? "Текущий прогресс будет сброшен."
+        sessionDetail.text = confirmation ? "Прогресс этой сессии будет сброшен. Сохранённая игра останется."
             : titlePage ? "Обустраивай пасеку и выполняй заказы.\nЛКМ — идти. ПКМ — взаимодействовать."
             : "";
     }
@@ -134,8 +166,28 @@ internal sealed partial class DachaTutorialView
     internal void RefreshSessionMenu(bool pcOpen)
     {
         menuToggle.gameObject.SetActive(!pcOpen && sessionPage == SessionPage.Playing &&
-            !warehouse.gameObject.activeSelf && !workbench.gameObject.activeSelf);
+            !warehouse.gameObject.activeSelf && !workbench.gameObject.activeSelf && !RemovalDialogOpen);
+        UpdateVolumeControl();
         sessionCard.localScale = Vector3.one * Fit(canvas.rect.size - new Vector2(30, 30), sessionCard.sizeDelta);
+    }
+
+    private void UpdateVolumeControl()
+    {
+        if (volumeRow == null) return;
+        if (adjustingVolume && (!Input.GetMouseButton(0) || !volumeRow.gameObject.activeInHierarchy))
+        {
+            adjustingVolume = false;
+            sessionVolume.SavePreference();
+        }
+        if (!volumeRow.gameObject.activeInHierarchy) return;
+        Vector2 cursor = Input.mousePosition;
+        if (Input.GetMouseButtonDown(0)) adjustingVolume = Contains(volumeTrack, cursor);
+        if (adjustingVolume && RectTransformUtility.ScreenPointToLocalPointInRectangle(volumeTrack, cursor,
+                targetCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : targetCanvas.worldCamera, out var point))
+            sessionVolume.SetMasterVolume(Mathf.InverseLerp(9, volumeTrack.rect.width - 9, point.x));
+        float level = sessionVolume.Level;
+        volumeThumb.anchoredPosition = new Vector2(level * (volumeTrack.rect.width - 18), -3);
+        volumeReadout.SetText("{0:0}%", level * 100);
     }
 
     private void ReloadSession()
