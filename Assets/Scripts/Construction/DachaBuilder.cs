@@ -305,12 +305,18 @@ public sealed class DachaBuilder : MonoBehaviour
 
     private void DrawPreview(Vector3 offset)
     {
+<<<<<<< Updated upstream
         // Предпросмотр рисует копию мешей, не меняя позицию и состояние объекта.
+=======
+        if (previewMeshes == null) return; // Защита на случай, если превью уже очищено
+>>>>>>> Stashed changes
         var translation = Matrix4x4.Translate(offset);
         foreach (var filter in previewMeshes)
         {
-            if (filter.sharedMesh == null || !filter.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled)
+            // ДОБАВЛЕНА ПРОВЕРКА filter == null:
+            if (filter == null || filter.sharedMesh == null || !filter.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled)
                 continue;
+
             var materials = renderer.sharedMaterials;
             for (int i = 0; i < filter.sharedMesh.subMeshCount && i < materials.Length; i++)
             {

@@ -15,6 +15,19 @@ public sealed class DachaClock : MonoBehaviour
     [SerializeField, Min(5f)] private float nightSeconds = 60;
     [SerializeField, Min(0f)] private float transitionSeconds = 12;
 
+<<<<<<< Updated upstream
+=======
+    [Header("Музыка")]
+    [SerializeField] private AudioClip[] dayPlaylist;
+    [SerializeField] private AudioClip[] nightPlaylist;
+    [SerializeField, Range(0f, 1f)] private float musicVolume = 0.5f;
+    [SerializeField, Min(0.1f)] private float fadeInSeconds = 4f;
+
+    private AudioSource daySource, nightSource;
+    private float masterVolumeMultiplier = 0f;
+    private int dayIndex, nightIndex;
+
+>>>>>>> Stashed changes
     public int DayNumber => 1 + (int)(elapsed / CycleLength);
     public bool IsNight => CycleTime >= daylightSeconds;
     public int MinutesOfDay
@@ -22,7 +35,6 @@ public sealed class DachaClock : MonoBehaviour
         get
         {
             float phase = CycleTime;
-            // Короткий реальный цикл отображаем на часах как сутки с переходом через полночь.
             float minutes = IsNight
                 ? Mathf.Lerp(SunsetHour, 24 * 60 + Sunrise, (phase - daylightSeconds) / nightSeconds)
                 : Mathf.Lerp(Sunrise, SunsetHour, phase / daylightSeconds);
@@ -43,6 +55,19 @@ public sealed class DachaClock : MonoBehaviour
 
     private void OnEnable()
     {
+<<<<<<< Updated upstream
+=======
+        daySource = gameObject.AddComponent<AudioSource>();
+        nightSource = gameObject.AddComponent<AudioSource>();
+        foreach (var src in new[] { daySource, nightSource })
+        {
+            src.playOnAwake = false;
+            src.loop = false;
+            src.spatialBlend = 0f;
+            src.volume = 0f;
+        }
+
+>>>>>>> Stashed changes
         originalAmbient = RenderSettings.ambientIntensity;
         if (sunlight != null)
         {
@@ -64,8 +89,15 @@ public sealed class DachaClock : MonoBehaviour
         ApplyLighting();
     }
 
+<<<<<<< Updated upstream
     // Время запускается после выбора первых цветов, чтобы меню не отнимало часть дня.
     internal void Begin() => running = true;
+=======
+    internal void Begin()
+    {
+        running = true;
+    }
+>>>>>>> Stashed changes
 
     internal void RegisterSwarm(Transform root)
     {
@@ -82,9 +114,40 @@ public sealed class DachaClock : MonoBehaviour
         if (!running) return;
         elapsed += Time.deltaTime;
         ApplyLighting();
+<<<<<<< Updated upstream
         if (IsNight == lastNight) return;
         lastNight = IsNight;
         // Фоновый рой прячется на ночь. Пчёлы-сборщицы заканчивают начатый рейс сами.
+=======
+
+        CheckMusic(daySource, dayPlaylist, ref dayIndex);
+        CheckMusic(nightSource, nightPlaylist, ref nightIndex);
+
+        var allSwarms = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
+        foreach (var s in allSwarms)
+        {
+            if (!swarms.Contains(s)) RegisterSwarm(s.transform);
+        }
+        if (IsNight == lastNight) return;
+        lastNight = IsNight;
+        FindFirstObjectByType<DachaTutorial>()?.Market.RefreshAllOrders();
+
+        if (IsNight)
+        {
+            var allAudios = FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
+            foreach (var a in allAudios)
+            {
+                if (a.gameObject.name.ToLower().Contains("bee") ||
+                    a.gameObject.name.ToLower().Contains("swarm") ||
+                    a.gameObject.name.ToLower().Contains("pchela") ||
+                    a.gameObject.name.ToLower().Contains("улей"))
+                {
+                    a.Stop();
+                }
+            }
+        }
+
+>>>>>>> Stashed changes
         for (int i = swarms.Count - 1; i >= 0; i--)
         {
             if (swarms[i] == null) swarms.RemoveAt(i);
@@ -99,7 +162,6 @@ public sealed class DachaClock : MonoBehaviour
         float daylight = IsNight ? 0 : 1;
         if (transition > 0)
         {
-            // Последние секунды ночи постепенно переходят в тот же свет, с которого начинается день.
             daylight = IsNight
                 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(CycleLength - transition, CycleLength, phase))
                 : Mathf.SmoothStep(1, 0, Mathf.InverseLerp(daylightSeconds - transition, daylightSeconds, phase));
@@ -116,6 +178,12 @@ public sealed class DachaClock : MonoBehaviour
         }
         RenderSettings.ambientIntensity = originalAmbient * Mathf.Lerp(.42f, 1, daylight);
 
+<<<<<<< Updated upstream
+=======
+        if (daySource != null) daySource.volume = daylight * musicVolume * masterVolumeMultiplier;
+        if (nightSource != null) nightSource.volume = (1f - daylight) * musicVolume * masterVolumeMultiplier;
+
+>>>>>>> Stashed changes
         if (sky == null) return;
         sky.SetFloat(SkyExposure, originalExposure * Mathf.Lerp(.34f, 1, daylight));
         if (sky.HasProperty(SkyTint))
@@ -125,8 +193,30 @@ public sealed class DachaClock : MonoBehaviour
     private static void SetSwarmActive(ParticleSystem swarm, bool active)
     {
         if (!swarm.gameObject.activeInHierarchy) return;
+<<<<<<< Updated upstream
         if (active) swarm.Play(false);
         else swarm.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+=======
+
+        // Если эта частица принадлежит улью — HoneyHive сам ей управляет, не вмешиваемся
+        if (swarm.GetComponentInParent<HoneyHive>() != null) return;
+
+        if (active) swarm.Play(false);
+        else swarm.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        AudioSource[] audios = swarm.GetComponentsInChildren<AudioSource>(true);
+        foreach (var audio in audios)
+        {
+            if (active)
+            {
+                if (!audio.isPlaying) audio.Play();
+            }
+            else
+            {
+                audio.Stop();
+            }
+        }
+>>>>>>> Stashed changes
     }
 
     private void OnDisable()
@@ -143,4 +233,43 @@ public sealed class DachaClock : MonoBehaviour
         Destroy(sky);
         sky = null;
     }
+<<<<<<< Updated upstream
 }
+=======
+
+    private IEnumerator FadeInMusic()
+    {
+        masterVolumeMultiplier = 0f;
+
+        if (dayPlaylist != null && dayPlaylist.Length > 0)
+        {
+            daySource.clip = dayPlaylist[dayIndex];
+            daySource.Play();
+        }
+        if (nightPlaylist != null && nightPlaylist.Length > 0)
+        {
+            nightSource.clip = nightPlaylist[nightIndex];
+            nightSource.Play();
+        }
+
+        float t = 0f;
+        while (t < 1f)
+        {
+            t += Time.deltaTime / fadeInSeconds;
+            masterVolumeMultiplier = Mathf.Lerp(0f, 1f, t);
+            yield return null;
+        }
+        masterVolumeMultiplier = 1f;
+    }
+
+    private void CheckMusic(AudioSource src, AudioClip[] playlist, ref int index)
+    {
+        if (playlist == null || playlist.Length == 0) return;
+        if (src == null || src.isPlaying) return;
+
+        index = (index + 1) % playlist.Length;
+        src.clip = playlist[index];
+        src.Play();
+    }
+}
+>>>>>>> Stashed changes

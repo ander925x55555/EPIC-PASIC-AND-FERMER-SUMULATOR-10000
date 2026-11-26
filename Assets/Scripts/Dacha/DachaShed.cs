@@ -49,4 +49,16 @@ public sealed class DachaShed : MonoBehaviour, IInteractable
         int moved = carry.DepositTo(Stock);
         Opened?.Invoke(moved);
     }
+
+    public void SaveState(PlayerState state)
+    {
+        Stock.SaveTo(state.shedCombs);
+        Jars.SaveTo(state.shedJars);
+    }
+
+    public void LoadState(PlayerState state)
+    {
+        Stock.LoadFrom(state.shedCombs);
+        Jars.LoadFrom(state.shedJars);
+    }
 }

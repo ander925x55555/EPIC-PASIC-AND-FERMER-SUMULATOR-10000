@@ -79,7 +79,7 @@ internal sealed partial class DachaTutorialView
         Text(toolKey, "ПКМ", 0, 0, 40, 23, 13, Headline, true, TextAlignmentOptions.Center);
         Fill(Box(toolFace, "Красный край", 0, 38, 170, 5), Tomato);
 
-        carryPanel = Panel("Соты у кота", Vector2.zero, Vector2.zero, new Vector2(22, 73), 172, 33);
+        carryPanel = Panel("Соты у кота", Vector2.zero, Vector2.zero, new Vector2(22, 120), 172, 33);
         carryAmount = Text(carryPanel, "", 8, 0, 156, 33, 14, Headline, true, TextAlignmentOptions.Center);
 
         balance = Rect(root, "Баланс", TopRight, TopRight, new Vector2(-21, -22), new Vector2(BalanceWidth, 45));
@@ -246,8 +246,13 @@ internal sealed partial class DachaTutorialView
         balance.gameObject.SetActive(toolsAvailable);
         clockPanel.gameObject.SetActive(!choosing);
         buildToggle.transform.parent.gameObject.SetActive(tutorial.OrderDelivered);
+<<<<<<< Updated upstream
         // Как только предмет выбран, освобождаем область сетки для установки.
         buildPanel.gameObject.SetActive(building && !placing);
+=======
+        buildPanel.gameObject.SetActive(building && selection == null);
+
+>>>>>>> Stashed changes
         if (choosing)
         {
             var size = canvas.rect.size - new Vector2(28, 24);
@@ -264,6 +269,7 @@ internal sealed partial class DachaTutorialView
         RefreshClock();
         RefreshBuildMenu();
         wallet.text = $"{coins} мон.";
+<<<<<<< Updated upstream
         (title.text, instruction.text) = Prompt(step, stock, placementHint, feedback, newOrder);
     }
 
@@ -285,8 +291,13 @@ internal sealed partial class DachaTutorialView
             return ("Пришёл большой заказ", "Загляни на компьютер в доме.");
         if (feedback.HasValue) return feedback.Value;
         return step switch
+=======
+
+        (string heading, string detail) = step switch
+>>>>>>> Stashed changes
         {
             DachaTutorial.Step.PlaceBed => ("Поставь первую клумбу", placementHint),
+            DachaTutorial.Step.PlantSeeds => ("Посади семена", "ЛКМ по пустой клумбе, чтобы посадить цветы."),
             DachaTutorial.Step.PlaceHive => ("Поставь связанный с ней улей", placementHint),
             DachaTutorial.Step.Water => ("Полей клумбу", "ПКМ по клумбе. Кот подойдёт и польёт цветы."),
             DachaTutorial.Step.Harvest => ($"Соты на складе · {stock}/{DachaTutorial.FirstOrderAmount}",
@@ -297,6 +308,27 @@ internal sealed partial class DachaTutorialView
                 "Двойной ЛКМ по двери дома, затем ПКМ по компьютеру."),
             _ => (string.Empty, string.Empty)
         };
+<<<<<<< Updated upstream
+=======
+
+        if (building && selection != null)
+        {
+            title.text = selection.Name;
+            instruction.text = tutorial.Expansion.IsPlanting
+                ? feedback ?? "ЛКМ по пустой клумбе"
+                : $"{placementHint} · ПКМ — отмена";
+        }
+        else if (newOrder && step == DachaTutorial.Step.Done)
+        {
+            title.text = "Пришёл большой заказ";
+            instruction.text = $"На складе {tutorial.Market.LargeOrderStock}/{DachaMarket.LargeOrderAmount} сот. Заказ — на компьютере.";
+        }
+        else
+        {
+            title.text = heading;
+            instruction.text = feedback ?? detail;
+        }
+>>>>>>> Stashed changes
     }
 
     private void FitHud(RectTransform hiveCard)
@@ -315,7 +347,6 @@ internal sealed partial class DachaTutorialView
         buildPanel.localScale = new Vector3(listScale, listScale, 1);
         Vector2 offset = new Vector2(22, -22);
 
-        // При открытой карточке улья оставляем видимыми подсказку и кнопку закрытия.
         if (hiveCard != null)
         {
             var cardSize = Vector2.Scale(hiveCard.rect.size, hiveCard.localScale);
@@ -506,13 +537,13 @@ internal sealed partial class DachaTutorialView
         };
         var pixels = new Color32[size * size];
         for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
-        {
-            float dx = Mathf.Max(0, Mathf.Abs(x + .5f - size / 2f) - (size / 2f - radius));
-            float dy = Mathf.Max(0, Mathf.Abs(y + .5f - size / 2f) - (size / 2f - radius));
-            float alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + .5f);
-            pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
-        }
+            for (int x = 0; x < size; x++)
+            {
+                float dx = Mathf.Max(0, Mathf.Abs(x + .5f - size / 2f) - (size / 2f - radius));
+                float dy = Mathf.Max(0, Mathf.Abs(y + .5f - size / 2f) - (size / 2f - radius));
+                float alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + .5f);
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+            }
         texture.SetPixels32(pixels);
         texture.Apply(false, true);
         return Sprite.Create(texture, new Rect(0, 0, size, size), Center, 100, 0,

@@ -14,7 +14,9 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
     public FlowerBed Bed => flowerBed;
     public int PollenInHive { get; private set; }
     public int NeededPollen => flowerBed == null ? 1 : flowerBed.PollenPerJar;
-    public bool IsFull => flowerBed != null && PollenInHive >= NeededPollen;
+
+    // Улей полон, только если в нем есть КОЛОНИЯ и набрался мед
+    public bool IsFull => HasColony && flowerBed != null && PollenInHive >= NeededPollen;
     public float Fill => Mathf.Clamp01((float)PollenInHive / NeededPollen);
     public bool IsGathering => inFlight;
     public bool IsRestingAtNight => clock != null && clock.IsNight && !inFlight;
@@ -27,6 +29,29 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
     private bool carryingPollen;
     private float tripProgress;
     private double nextDeparture;
+
+    private HiveRuntime runtime;
+    private ParticleSystem[] swarmParticles;
+
+    // Проверяем, есть ли реальная логическая колония внутри улья
+    public bool HasColony
+    {
+        get
+        {
+            if (runtime == null)
+            {
+                runtime = GetComponent<HiveRuntime>() ?? GetComponentInParent<HiveRuntime>() ?? GetComponentInChildren<HiveRuntime>();
+            }
+            return runtime != null && runtime.Data != null && runtime.Data.colony != null;
+        }
+    }
+
+    private void Awake()
+    {
+        runtime = GetComponent<HiveRuntime>() ?? GetComponentInParent<HiveRuntime>() ?? GetComponentInChildren<HiveRuntime>();
+        // Собираем все фоновые частицы (пчелок), которые висят на улье
+        swarmParticles = GetComponentsInChildren<ParticleSystem>(true);
+    }
 
     private void OnEnable() => nextDeparture = Time.timeAsDouble + .75;
 
@@ -58,10 +83,24 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
 
     private void Update()
     {
+        UpdateVisualSwarms();
+
+        // Если логической колонии нет — сбрасываем мед, останавливаем полеты
+        if (!HasColony)
+        {
+            if (PollenInHive > 0) PollenInHive = 0;
+            if (inFlight)
+            {
+                inFlight = false;
+                carryingPollen = false;
+                if (courier != null) courier.gameObject.SetActive(false);
+            }
+            return;
+        }
+
         if (flowerBed == null || IsFull || (tutorialProduction && tutorialHarvestsLeft <= 0)) return;
         if (!inFlight && !TryStartTrip()) return;
 
-        // Пыльца уходит с клумбы при прилёте пчелы, улей заполняется только по её возвращении.
         float flightSeconds = tutorialProduction ? .65f : flowerBed.HoneySeconds / NeededPollen;
         float next = Mathf.Min(1, tripProgress + Time.deltaTime / flightSeconds);
         if (tripProgress < .5f && next >= .5f)
@@ -73,7 +112,6 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
             if (carryingPollen) PollenInHive++;
             carryingPollen = false;
             inFlight = false;
-            // После возвращения пчела отдыхает перед следующим вылетом.
             nextDeparture = Time.timeAsDouble + (tutorialProduction ? .1 : PauseBetweenTrips);
             if (courier != null) courier.gameObject.SetActive(false);
             return;
@@ -82,9 +120,23 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         MoveCourier();
     }
 
+    private void UpdateVisualSwarms()
+    {
+        // Включаем частицы только если есть колония и сейчас день
+        bool shouldPlay = HasColony && (clock == null || !clock.IsNight);
+
+        foreach (var ps in swarmParticles)
+        {
+            if (ps == null) continue;
+            if (shouldPlay && !ps.isPlaying)
+                ps.Play();
+            else if (!shouldPlay && ps.isPlaying)
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+    }
+
     private bool TryStartTrip()
     {
-        // Смена времени суток проверяется перед вылетом. Начатый рейс продолжится.
         if (IsRestingAtNight || Time.timeAsDouble < nextDeparture || !flowerBed.CanGather || !flowerBed.TryLink(this))
             return false;
 
@@ -132,7 +184,8 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
         if (courier != null) Destroy(courier.gameObject);
     }
 
-    public bool CanInteract(GameObject interactor) => isActiveAndEnabled && flowerBed != null && hud != null && interactor != null;
+    public bool CanInteract(GameObject interactor) =>
+        isActiveAndEnabled && hud != null && interactor != null;
 
     public void Interact(GameObject interactor)
     {
@@ -140,14 +193,24 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
 
         var carry = interactor.GetComponent<HoneycombCarry>();
         var player = interactor.GetComponent<PlayerMove>();
-        if (!IsFull || carry == null || player == null)
+
+        // Всегда открываем меню
+        hud.Toggle(this, carry);
+
+        // Если улей пуст, не полон или руки заняты — выходим
+        if (!IsFull || carry == null || player == null || carry.IsFull)
         {
+<<<<<<< Updated upstream:Assets/Scripts/Apiary/HoneyHive.cs
             hud.Toggle(this, carry);
             return;
         }
         if (carry.IsFull)
         {
             player.ShowFeedback("Сбор сот", "У кота уже две соты. Отнеси их в сарай.");
+=======
+            if (carry != null && carry.IsFull && IsFull)
+                player?.ShowFeedback("У кота уже две соты. Отнеси их в сарай.");
+>>>>>>> Stashed changes:Assets/Scripts/Apiary/Data/HoneyHive.cs
             return;
         }
 
@@ -160,7 +223,6 @@ public sealed class HoneyHive : MonoBehaviour, IInteractable
 
     private void Harvest(HoneycombCarry carry, PlayerMove player)
     {
-        // Улей освобождается только после подхода кота и успешного сбора.
         if (!isActiveAndEnabled || !IsFull || carry == null) return;
         if (!carry.TryReceive(flowerBed))
         {

@@ -34,7 +34,8 @@ public class PlayerMove : MonoBehaviour
     {
         if (Input.GetMouseButtonDown(0))
         {
-            if (ComputerOrdersScreen.BlocksGameInput || (tutorial != null && tutorial.BlocksMovementClick))
+            // ДОБАВЛЕНА ПРОВЕРКА CapsuleInventoryUI.BlocksClicks
+            if (ComputerOrdersScreen.BlocksGameInput || CapsuleInventoryUI.BlocksClicks || (tutorial != null && tutorial.BlocksMovementClick))
                 lastClickTime = float.NegativeInfinity;
             else
                 HandleClick(Input.mousePosition, Time.unscaledTime);

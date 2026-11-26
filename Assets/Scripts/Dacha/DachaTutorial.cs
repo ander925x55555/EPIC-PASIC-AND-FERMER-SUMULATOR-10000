@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 [DefaultExecutionOrder(-100)]
 public sealed class DachaTutorial : MonoBehaviour
 {
-    public enum Step { ChooseFlowers, PlaceBed, PlaceHive, Water, Harvest, Deliver, Done }
+    public enum Step { ChooseFlowers, PlaceBed, PlantSeeds, PlaceHive, Water, Harvest, Deliver, Done }
 
     public const int FirstOrderAmount = 3;
     public const int FirstOrderReward = 90;
@@ -21,7 +21,16 @@ public sealed class DachaTutorial : MonoBehaviour
     [SerializeField] private GameObject wateringCan;
     [SerializeField] private Material waterMaterial;
 
+<<<<<<< Updated upstream
+=======
+    [SerializeField] private AudioClip waterSound;
+    [SerializeField] private float waterSoundDuration = 2.0f;
+    [SerializeField, Range(0f, 1f)] private float waterVolume = 0.8f;
+    private AudioSource waterAudioSource;
+
+>>>>>>> Stashed changes
     private HoneyHive firstHive;
+    private DachaPlot tutorialPlot;
     private DachaTutorialView view;
     private DachaWatering watering;
     private int handledRightClick = -1;
@@ -47,7 +56,6 @@ public sealed class DachaTutorial : MonoBehaviour
 
     private void Awake()
     {
-        // Модели остаются в сцене для редактирования и появляются в игре только после установки.
         foreach (var hive in startingHives)
         {
             hive.gameObject.SetActive(false);
@@ -62,10 +70,81 @@ public sealed class DachaTutorial : MonoBehaviour
     {
         watering = gameObject.AddComponent<DachaWatering>();
         watering.SetModel(wateringCan, waterMaterial);
+<<<<<<< Updated upstream
+=======
+
+        waterAudioSource = gameCamera.gameObject.AddComponent<AudioSource>();
+        waterAudioSource.playOnAwake = false;
+        waterAudioSource.loop = true;
+        waterAudioSource.spatialBlend = 0.6f;
+
+>>>>>>> Stashed changes
         view = new DachaTutorialView(canvas.transform, clock);
         view.Configure(this, startingHives);
         shed.Opened += view.OpenWarehouse;
         builder.IsPointerOverHud = IsOverHud;
+
+        // Загружаем сарай сразу
+        if (GameServices.Instance != null && GameServices.Instance.Player != null)
+        {
+            var p = GameServices.Instance.Player;
+            shed.LoadState(p);
+        }
+
+        if (GameServices.Instance != null && GameServices.Instance.Player.tutorialStep > 0)
+        {
+            var p = GameServices.Instance.Player;
+            CurrentStep = (Step)p.tutorialStep;
+
+            if (CurrentStep >= Step.PlaceBed)
+            {
+                firstHive = startingHives[0];
+                firstHive.SetClock(clock);
+                clock.Begin();
+            }
+        }
+
+        // Загружаем мир (клумбы и ульи)
+        if (GameServices.Instance != null && GameServices.Instance.CurrentSave != null)
+        {
+            Expansion.LoadWorldState(GameServices.Instance.CurrentSave.placedObjects);
+
+            if (CurrentStep >= Step.PlaceBed)
+            {
+                var plots = FindObjectsByType<DachaPlot>(FindObjectsSortMode.None);
+                if (plots.Length > 0)
+                {
+                    if (CurrentStep == Step.PlantSeeds)
+                    {
+                        tutorialPlot = plots[0];
+                    }
+
+                    if (plots[0].Flowers != null)
+                    {
+                        firstHive.PrepareNewHive();
+                        firstHive.TryAssignBed(plots[0].Flowers);
+                    }
+                }
+            }
+        }
+
+        // === ЗАГРУЗКА РЫНКА ПОСЛЕ ЗАГРУЗКИ МИРА ===
+        if (GameServices.Instance != null && GameServices.Instance.Player != null)
+        {
+            var p = GameServices.Instance.Player;
+            Market.LoadState(p);
+
+            var playerMove = FindFirstObjectByType<PlayerMove>();
+            if (playerMove != null)
+                Market.ApplySlippersSpeedFromLoad(playerMove);
+        }
+    }
+
+    public void SaveWorldState(SaveGame save)
+    {
+        if (Expansion != null) Expansion.SaveWorldState(save.placedObjects);
+        if (shed != null) shed.SaveState(save.player);
+        if (Market != null) Market.SaveState(save.player);
     }
 
     private void OnDestroy()
@@ -78,7 +157,41 @@ public sealed class DachaTutorial : MonoBehaviour
     private void Update()
     {
         buildMenuClick = false;
+<<<<<<< Updated upstream
         // Следующий шаг открывает запас в сарае. Соты у кота в заказ не входят.
+=======
+        bool pcOpen = ComputerOrdersScreen.BlocksGameInput;
+        view.RefreshSessionMenu(pcOpen);
+        if (!pcOpen && UsesDirectUiClicks && Input.GetMouseButtonDown(0))
+            view.HandleSessionMouseDown(Input.mousePosition);
+        if (view.SessionBlocksInput) return;
+
+        if (CurrentStep == Step.PlantSeeds && Expansion.Selection == null)
+        {
+            Expansion.SetOpen(false);
+
+            if (tutorialPlot != null && tutorialPlot.Flowers != null)
+            {
+                firstHive.PrepareNewHive();
+                firstHive.TryAssignBed(tutorialPlot.Flowers);
+
+                firstHive.PrepareTutorialProduction();
+                CurrentStep = Step.PlaceHive;
+
+                builder.Begin(firstHive.transform, firstHive.transform, new Vector2(.86f, .84f), () =>
+                {
+                    clock.RegisterSwarm(firstHive.transform);
+                    apiaryHud.Register(firstHive.Bed, firstHive);
+                    CurrentStep = Step.Water;
+                });
+            }
+            else if (firstHive != null)
+            {
+                Expansion.BeginTutorialPlanting(firstHive.Bed);
+            }
+        }
+
+>>>>>>> Stashed changes
         if (CurrentStep == Step.Harvest && OrderStock >= FirstOrderAmount)
             CurrentStep = Step.Deliver;
 
@@ -86,6 +199,12 @@ public sealed class DachaTutorial : MonoBehaviour
         if (!pcOpen) HandlePointer();
         (string heading, string detail)? message = Time.unscaledTime < feedbackUntil ? feedback : null;
         view.Refresh(pcOpen, CurrentStep, OrderStock, Coins, builder.PlacementHint, message, apiaryHud.OpenHiveCard);
+
+        if (GameServices.Instance != null && (int)CurrentStep != GameServices.Instance.Player.tutorialStep)
+        {
+            GameServices.Instance.Player.tutorialStep = (int)CurrentStep;
+            GameServices.Instance.SaveGame();
+        }
     }
 
     private void HandlePointer()
@@ -110,11 +229,15 @@ public sealed class DachaTutorial : MonoBehaviour
         if (!Input.GetMouseButtonDown(1) || IsOverHud(cursor)) return;
         if (Expansion.IsOpen)
         {
+<<<<<<< Updated upstream
             feedbackUntil = 0;
             Expansion.CancelSelection();
+=======
+            if (CurrentStep == Step.PlantSeeds) ShowFeedback("Сначала посади семена!");
+            else Expansion.CancelSelection();
+>>>>>>> Stashed changes
             return;
         }
-        // Помечаем клик полива до того, как другой скрипт проверит взаимодействия с миром.
         if (!builder.IsBuilding && CurrentStep >= Step.Water && WaterAt(gameCamera.ScreenPointToRay(cursor)))
             handledRightClick = Time.frameCount;
     }
@@ -154,24 +277,15 @@ public sealed class DachaTutorial : MonoBehaviour
 
     private void BeginFirstPair()
     {
-        var flowers = firstHive.Bed;
         CurrentStep = Step.PlaceBed;
-        builder.Begin(flowers.transform.parent, flowers.transform, new Vector2(1.58f, 1.45f), () =>
+
+        Expansion.BeginBedForTutorial((plot) =>
         {
-            var plot = flowers.transform.parent.gameObject.AddComponent<DachaPlot>();
-            plot.Flowers = flowers;
-            clock.RegisterSwarm(plot.transform);
-            // Учебная клумба тоже считается, а её улей резервирует связь до первого вылета.
-            flowers.TryLink(firstHive);
-            Expansion.RegisterPlanting(flowers);
-            firstHive.PrepareTutorialProduction();
-            CurrentStep = Step.PlaceHive;
-            builder.Begin(firstHive.transform, firstHive.transform, new Vector2(.86f, .84f), () =>
-            {
-                clock.RegisterSwarm(firstHive.transform);
-                apiaryHud.Register(flowers, firstHive);
-                CurrentStep = Step.Water;
-            });
+            tutorialPlot = plot;
+            CurrentStep = Step.PlantSeeds;
+
+            Expansion.BeginTutorialPlanting(firstHive.Bed);
+            ShowFeedback("ЛКМ по клумбе, чтобы посадить семена.");
         });
     }
 
@@ -188,7 +302,6 @@ public sealed class DachaTutorial : MonoBehaviour
             return true;
         }
 
-        // Центр группы учебной клумбы смещён. Берём позицию цветов и границы коллизии.
         var bounds = new Bounds(flowers.transform.position, Vector3.zero);
         foreach (var collider in plot.GetComponentsInChildren<Collider>())
             if (collider.enabled && !collider.isTrigger) bounds.Encapsulate(collider.bounds);
@@ -205,17 +318,23 @@ public sealed class DachaTutorial : MonoBehaviour
         var flowers = plot.Flowers;
         if (flowers == null || !flowers.isActiveAndEnabled) return;
 
-        // Полив и проверка таймера происходят после подхода к клумбе.
         if (CurrentStep == Step.Water && flowers == ChosenFlower)
         {
-            // Учебная клумба уже выросла. Её первый полив запускает ускоренный сбор для заказа.
             watering.PourAt(flowers.ForagePosition);
+<<<<<<< Updated upstream
+=======
+            PlayWaterSound();
+>>>>>>> Stashed changes
             firstHive.StartTutorialProduction(FirstOrderAmount);
             CurrentStep = Step.Harvest;
         }
         else if (flowers.TryWater())
         {
             watering.PourAt(flowers.ForagePosition);
+<<<<<<< Updated upstream
+=======
+            PlayWaterSound();
+>>>>>>> Stashed changes
             if (flowers.GrowthWateringsDone == FlowerBed.GrowthWaterings && flowers.RecoveryWaterings == 0)
                 ShowFeedback("Полив", "Цветы распустились.");
             else if (flowers.IsGrowing)
@@ -251,4 +370,29 @@ public sealed class DachaTutorial : MonoBehaviour
         feedback = (heading, message);
         feedbackUntil = Time.unscaledTime + 2.5f;
     }
+<<<<<<< Updated upstream
 }
+=======
+
+    private void PlayWaterSound()
+    {
+        if (waterSound != null && waterAudioSource != null)
+        {
+            waterAudioSource.clip = waterSound;
+            waterAudioSource.volume = waterVolume;
+            waterAudioSource.Play();
+
+            CancelInvoke(nameof(StopWaterSound));
+            Invoke(nameof(StopWaterSound), waterSoundDuration);
+        }
+    }
+
+    private void StopWaterSound()
+    {
+        if (waterAudioSource != null && waterAudioSource.isPlaying)
+        {
+            waterAudioSource.Stop();
+        }
+    }
+}
+>>>>>>> Stashed changes

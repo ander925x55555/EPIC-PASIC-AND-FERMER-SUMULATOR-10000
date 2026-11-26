@@ -46,6 +46,28 @@ internal sealed class HoneyStock
         return transferable;
     }
 
+    public void SaveTo(List<StockEntry> list)
+    {
+        list.Clear();
+        foreach (var kvp in counts)
+            list.Add(new StockEntry { flowerName = kvp.Key, count = kvp.Value });
+    }
+
+    public void LoadFrom(List<StockEntry> list)
+    {
+        counts.Clear();
+        TotalCount = 0;
+        if (list == null) return;
+        foreach (var entry in list)
+        {
+            if (entry.count > 0)
+            {
+                counts[entry.flowerName] = entry.count;
+                TotalCount += entry.count;
+            }
+        }
+    }
+
     private void Move(int amount, HoneyStock target)
     {
         foreach (string species in new List<string>(counts.Keys))

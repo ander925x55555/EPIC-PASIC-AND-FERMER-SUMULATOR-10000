@@ -396,10 +396,19 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
 
         shopNote.text = market.Unlocked ? "Покупки появятся в меню «Строительство»."
             : "Магазин откроется после первого заказа.";
+        // ── Магазин ──
+        shopNote.text = market.Unlocked
+            ? "Покупки появятся в меню «Строительство»."
+            : "Магазин откроется после первого заказа.";
         for (int i = 0; i < products.Length; i++)
         {
             var product = market.Products[i];
-            products[i].Owned.text = $"В стройке · {product.InStock}";
+
+            // Если это капсула - пишем "В инвентаре", иначе - количество в стройке
+            products[i].Owned.text = product.Kind == DachaMarket.Supply.Colony
+                ? "В инвентаре"
+                : $"В стройке · {product.InStock}";
+
             products[i].Action.interactable = market.CanBuy(product);
         }
     }

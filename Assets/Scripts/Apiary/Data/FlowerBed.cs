@@ -78,7 +78,13 @@ public sealed class FlowerBed : MonoBehaviour
             growthVisual = Instantiate(prefab, transform, false);
             if (TryGetComponent<MeshRenderer>(out var matureModel)) matureModel.enabled = false;
         }
-        SetGrowthStage(1);
+        else
+        {
+            // Если префаба роста нет, цветок сразу становится взрослым
+            SetGrowthStage(3);
+            Pollen = Capacity;
+        }
+        SetGrowthStage(1); // Оставляем для визуальной части, если префаб был
     }
 
     private void SetGrowthStage(int stage)

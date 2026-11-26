@@ -68,7 +68,7 @@ public sealed class ApiaryHud : MonoBehaviour
         {
             if (bed != null && bed.isActiveAndEnabled) Register(bed);
         }
-        foreach (var hive in FindObjectsByType<HoneyHive>())
+        foreach (var hive in FindObjectsByType<HoneyHive>(FindObjectsInactive.Exclude))
         {
             if (hive.Bed != null && Array.IndexOf(beds, hive.Bed) >= 0)
                 Register(hive.Bed, hive);
@@ -115,14 +115,12 @@ public sealed class ApiaryHud : MonoBehaviour
     {
         if (selectedHive != null)
         {
-            // Крестик работает и через тот же ввод мыши, что используется для объектов в сцене.
             bool clickedClose = Input.GetMouseButtonDown(0) &&
                 RectTransformUtility.RectangleContainsScreenPoint(closeHitArea, Input.mousePosition,
                     raycaster != null ? raycaster.eventCamera : null);
             if (clickedClose || Input.GetKeyDown(KeyCode.Escape)) Close();
         }
         if (Time.unscaledTime < nextRefresh) return;
-        // Значения обновляем несколько раз в секунду, а положение надписей — каждый кадр за камерой.
         nextRefresh = Time.unscaledTime + .12f;
         foreach (var marker in markers) RefreshMarker(marker);
         if (selectedHive != null) RefreshCard();
@@ -140,7 +138,6 @@ public sealed class ApiaryHud : MonoBehaviour
                 && point.y > 12 * scale && point.y < Screen.height - 12 * scale;
             marker.Root.gameObject.SetActive(visible);
             if (!visible) continue;
-            // Убираем дробный сдвиг надписей при движении камеры.
             var pixel = new Vector2(Mathf.Round(point.x), Mathf.Round(point.y));
             RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, pixel, raycaster != null ? raycaster.eventCamera : null, out var local);
             marker.Root.localPosition = new Vector3(local.x, local.y, 0);
@@ -158,7 +155,6 @@ public sealed class ApiaryHud : MonoBehaviour
         marker.Status.fontSharedMaterial = statusTextMaterial;
         marker.Status.extraPadding = true;
 
-        // Узкая линия с тёмной обводкой остаётся читаемой на траве и в тени.
         marker.Track = Box(marker.Root, "Основа", 16, hive == null ? 6 : 16, 72, 5);
         AddFlatImage(marker.Track, MapTrack);
         var inner = Box(marker.Track, "Полоса", 1, 1, 70, 3);
@@ -173,9 +169,22 @@ public sealed class ApiaryHud : MonoBehaviour
         if (marker.Hive != null)
         {
             var hive = marker.Hive;
-            marker.Status.text = hive.Bed == null ? "Нет клумбы" : hive.IsFull ? "Соты готовы"
-                : hive.IsRestingAtNight ? "Пчёлы спят" : "";
+
+            if (!hive.HasColony)
+                marker.Status.text = "Пусто";
+            else if (hive.Bed == null)
+                marker.Status.text = "Нет клумбы";
+            else if (hive.IsFull)
+                marker.Status.text = "Соты готовы";
+            else if (hive.IsRestingAtNight)
+                marker.Status.text = "Пчёлы спят";
+            else
+                marker.Status.text = "";
+
             marker.Status.color = Paper;
+
+            // ИСПРАВЛЕНИЕ: Трек всегда виден, заполнение обновляется
+            marker.Track.gameObject.SetActive(true);
             SetBar(marker.Fill, marker.FillImage, hive.Fill, MapHoney);
             return;
         }
@@ -241,35 +250,77 @@ public sealed class ApiaryHud : MonoBehaviour
         cardFill = AddFlatImage(cardFillRect, Tomato);
         secondary = Label(resource, "Состояние", 12, 49, 290, 21, 13, Muted, FontStyles.Normal);
 
-        AddFlatImage(Box(face, "Разделитель итогов", 20, 189, 314, 1), Rule);
-        statsLeft = Label(face, "Характеристика слева", 20, 193, 156, 41, 14, Ink, FontStyles.Normal);
-        statsRight = Label(face, "Характеристика справа", 181, 193, 153, 41, 14, Ink, FontStyles.Normal);
-        statsLeft.alignment = statsRight.alignment = TextAlignmentOptions.Left;
+        AddFlatImage(Box(face, "Разделитель итогов", 20, 185, 314, 1), Rule);
+        statsLeft = Label(face, "Характеристика слева", 20, 189, 156, 54, 13, Ink, FontStyles.Normal);
+        statsRight = Label(face, "Характеристика справа", 181, 189, 153, 54, 13, Ink, FontStyles.Normal);
+        statsLeft.alignment = statsRight.alignment = TextAlignmentOptions.TopLeft;
     }
 
     private void RefreshCard()
     {
-        var bed = selectedHive.Bed;
-        accent.color = bed.FlowerColor;
-        title.text = bed.HoneyName;
-        subtitle.text = $"Клумба · {bed.FlowerName}";
-        readingLabel.text = "Заполнение";
-        reading.text = $"{selectedHive.PollenInHive} / {selectedHive.NeededPollen}";
-        if (selectedHive.IsFull)
-            secondary.text = "Соты готовы · ПКМ, чтобы забрать";
-        else if (selectedHive.IsGathering)
-            secondary.text = $"Пчёлы собирают · на клумбе {bed.Pollen} / {bed.Capacity}";
-        else
-            secondary.text = bed.NeedsWater ? "Цветы ждут полива · ПКМ по клумбе"
-                : selectedHive.IsRestingAtNight ? "Пчёлы отдыхают до утра"
-                : bed.IsGrowing ? $"Следующий полив через {Clock(bed.WateringRemaining)}"
-                : bed.IsRefilling ? $"Пыльца восстановится через {Clock(bed.RefillRemaining)}"
-                : "Пчела отдыхает перед вылетом";
+        if (selectedHive == null) return;
 
-        int collected = selectedCarry == null ? 0 : selectedCarry.CountFor(bed);
-        statsLeft.text = $"Сот этого вида у кота\n{collected}";
-        statsRight.text = $"Цена за соту\n{bed.JarPrice} мон.";
-        SetBar(cardFillRect, cardFill, selectedHive.Fill, Tomato);
+        var bed = selectedHive.Bed;
+
+        var runtime = selectedHive.GetComponent<HiveRuntime>()
+                   ?? selectedHive.GetComponentInParent<HiveRuntime>()
+                   ?? selectedHive.GetComponentInChildren<HiveRuntime>();
+
+        if (runtime == null || runtime.Data == null || runtime.Data.colony == null)
+        {
+            if (bed != null) accent.color = bed.FlowerColor;
+            title.text = "Пустой улей";
+            subtitle.text = "";
+            readingLabel.text = "Пчелы";
+            reading.text = "0 / " + (runtime?.Data?.capacity ?? 100);
+
+            secondary.text = "Заселите колонию из инвентаря (Клавиша I)";
+            secondary.color = Muted;
+
+            statsLeft.text = "";
+            statsRight.text = "";
+            SetBar(cardFillRect, cardFill, 0f, Tomato);
+            return;
+        }
+
+        var colony = runtime.Data.colony;
+
+        if (bed != null) accent.color = bed.FlowerColor;
+        title.text = $"Улей #{runtime.Data.hiveId}";
+        subtitle.text = "";
+
+        readingLabel.text = "Пчелы";
+        reading.text = $"{colony.bees} / {runtime.Data.capacity}";
+
+        string ageText = GetAgeText(colony.AgeStage);
+        string status = $"Возраст: {ageText}";
+        if (colony.HasAnyDisease) status += " | Болезни!";
+        if (colony.hasStimulator) status += " | Стим.";
+
+        secondary.text = status;
+        secondary.color = colony.HasAnyDisease ? Red : Muted;
+
+        statsLeft.text = $"<color=#7A7A7A>Плодовитость:</color>  <b>{colony.GetStat(StatType.FERTILITY)}</b>\n" +
+                         $"<color=#7A7A7A>Продуктивность:</color> <b>{colony.GetStat(StatType.PRODUCTIVITY)}</b>\n" +
+                         $"<color=#7A7A7A>Расселение:</color>    <b>{colony.GetStat(StatType.DISPERSAL)}</b>";
+
+        statsRight.text = $"<color=#7A7A7A>Мутация:</color>    <b>{colony.GetStat(StatType.MUTATION)}</b>\n" +
+                          $"<color=#7A7A7A>Долголетие:</color> <b>{colony.GetStat(StatType.LONGEVITY)}</b>";
+
+        float fillAmount = (float)colony.bees / runtime.Data.capacity;
+        SetBar(cardFillRect, cardFill, fillAmount, Tomato);
+    }
+
+    private static string GetAgeText(AgeStage stage)
+    {
+        return stage switch
+        {
+            AgeStage.YOUNG => "Молодая",
+            AgeStage.ADULT => "Взрослая",
+            AgeStage.OLD => "Старая",
+            AgeStage.FRAIL => "Дряхлая",
+            _ => "Неизвестно"
+        };
     }
 
     private static float PollenFraction(FlowerBed bed) => (float)bed.Pollen / bed.Capacity;
@@ -329,9 +380,9 @@ public sealed class ApiaryHud : MonoBehaviour
     private static void SetBar(RectTransform rect, Image image, float amount, Color color)
     {
         rect.anchorMin = Vector2.zero;
-        rect.anchorMax = new Vector2(amount, 1);
+        rect.anchorMax = new Vector2(Mathf.Clamp01(amount), 1);
         rect.offsetMin = rect.offsetMax = Vector2.zero;
-        image.enabled = amount > 0;
+        image.enabled = amount > 0.001f;
         image.color = color;
     }
 }

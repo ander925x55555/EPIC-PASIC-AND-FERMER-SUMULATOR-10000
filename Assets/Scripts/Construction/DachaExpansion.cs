@@ -45,7 +45,6 @@ internal sealed class DachaExpansion
         CancelSelection();
         if (sameProduct) return;
 
-        // Предмет остаётся в запасе до подтверждённой установки или посадки.
         Selection = product;
         switch (product.Kind)
         {
@@ -93,6 +92,57 @@ internal sealed class DachaExpansion
         return true;
     }
 
+    public void BeginBedForTutorial(System.Action<DachaPlot> onPlaced)
+    {
+        var referenceHive = FreeTemplate();
+        var referenceGroup = referenceHive.Bed.transform.parent;
+
+        var bedGroup = Object.Instantiate(referenceGroup.gameObject, null, true);
+        bedGroup.name = "Клумба (Учебная)";
+        bedGroup.SetActive(false);
+
+        var plot = bedGroup.GetComponent<DachaPlot>();
+        if (plot == null) plot = bedGroup.AddComponent<DachaPlot>();
+
+        var originalFlower = bedGroup.GetComponentInChildren<FlowerBed>(true);
+        var anchor = new GameObject("PlacementAnchor").transform;
+        anchor.SetParent(bedGroup.transform);
+
+        if (originalFlower != null)
+        {
+            anchor.position = originalFlower.transform.position;
+            plot.FlowerLocalPos = originalFlower.transform.localPosition;
+            plot.FlowerLocalRot = originalFlower.transform.localRotation;
+            plot.FlowerLocalScale = originalFlower.transform.localScale;
+            Object.Destroy(originalFlower.gameObject);
+        }
+
+        var col = bedGroup.GetComponent<BoxCollider>();
+        if (col == null) col = bedGroup.AddComponent<BoxCollider>();
+        col.isTrigger = true;
+        col.center = anchor.localPosition + new Vector3(0, 0.5f, 0);
+        col.size = new Vector3(1.5f, 1f, 1.4f);
+
+        foreach (var swarm in bedGroup.GetComponentsInChildren<ParticleSystem>(true))
+            swarm.gameObject.SetActive(false);
+
+        pendingObject = bedGroup;
+
+        builder.Begin(bedGroup.transform, anchor, BedFootprint, () =>
+        {
+            pendingObject = null;
+            bedGroup.SetActive(true);
+            onPlaced?.Invoke(plot);
+        });
+    }
+
+    public void BeginTutorialPlanting(FlowerBed flower)
+    {
+        IsOpen = true;
+        Selection = new DachaMarket.Product(DachaMarket.Supply.Seeds, 0, flower) { InStock = 1 };
+        builder.ShowPlot(false);
+    }
+
     public bool TryPlant(DachaPlot plot)
     {
         var product = Selection;
@@ -100,20 +150,21 @@ internal sealed class DachaExpansion
             return false;
 
         var source = product.Flowers;
-        // Настраиваем модель до её первого кадра, чтобы на грядке сразу появился росток.
-        var holder = new GameObject(source.FlowerName);
-        holder.SetActive(false);
-        holder.transform.SetParent(plot.transform, false);
-        var flowers = Object.Instantiate(source, holder.transform, false);
-        flowers.transform.SetPositionAndRotation(plot.transform.position, source.transform.rotation);
-        flowers.transform.localScale = source.transform.lossyScale;
-        flowers.BeginGrowth();
+        var flowers = Object.Instantiate(source, plot.transform, false);
+
+        flowers.transform.localPosition = plot.FlowerLocalPos;
+        flowers.transform.localRotation = plot.FlowerLocalRot;
+        flowers.transform.localScale = plot.FlowerLocalScale;
+
         flowers.gameObject.SetActive(true);
+        flowers.BeginGrowth();
+
         plot.Flowers = flowers;
-        holder.SetActive(true);
         product.InStock--;
         Selection = null;
         RegisterPlanting(flowers);
+
+        if (GameServices.Instance != null) GameServices.Instance.SaveGame();
         return true;
     }
 
@@ -123,27 +174,45 @@ internal sealed class DachaExpansion
         plantings.Add(flowers);
         hud.Register(flowers);
         PairHivesAndBeds();
-        // Для большого заказа считается сама посадка. Цветения ждать не нужно.
         PlantingCountChanged?.Invoke(plantings.Count);
     }
 
     private void BeginBed(DachaMarket.Product product)
     {
-        var reference = FreeTemplate().Bed;
-        var bed = new GameObject("Клумба", typeof(DachaPlot));
-        bed.SetActive(false);
-        bed.transform.position = reference.transform.position;
-        bed.transform.SetParent(reference.transform.parent.parent, true);
-        foreach (Transform part in reference.transform.parent)
+        var referenceHive = FreeTemplate();
+        var referenceGroup = referenceHive.Bed.transform.parent;
+
+        var bedGroup = Object.Instantiate(referenceGroup.gameObject, null, true);
+        bedGroup.name = "Клумба";
+        bedGroup.SetActive(false);
+
+        var plot = bedGroup.GetComponent<DachaPlot>();
+        if (plot == null) plot = bedGroup.AddComponent<DachaPlot>();
+
+        var originalFlower = bedGroup.GetComponentInChildren<FlowerBed>(true);
+        var anchor = new GameObject("PlacementAnchor").transform;
+        anchor.SetParent(bedGroup.transform);
+
+        if (originalFlower != null)
         {
-            if (part == reference.transform || part.GetComponentInChildren<MeshRenderer>(true) == null) continue;
-            var copy = Object.Instantiate(part, bed.transform, true);
-            foreach (var swarm in copy.GetComponentsInChildren<ParticleSystem>(true))
-                swarm.gameObject.SetActive(false);
+            anchor.position = originalFlower.transform.position;
+            plot.FlowerLocalPos = originalFlower.transform.localPosition;
+            plot.FlowerLocalRot = originalFlower.transform.localRotation;
+            plot.FlowerLocalScale = originalFlower.transform.localScale;
+            Object.Destroy(originalFlower.gameObject);
         }
 
-        pendingObject = bed;
-        builder.Begin(bed.transform, bed.transform, BedFootprint, () => CompletePlacement(product));
+        var col = bedGroup.GetComponent<BoxCollider>();
+        if (col == null) col = bedGroup.AddComponent<BoxCollider>();
+        col.isTrigger = true;
+        col.center = anchor.localPosition + new Vector3(0, 0.5f, 0);
+        col.size = new Vector3(1.5f, 1f, 1.4f);
+
+        foreach (var swarm in bedGroup.GetComponentsInChildren<ParticleSystem>(true))
+            swarm.gameObject.SetActive(false);
+
+        pendingObject = bedGroup;
+        builder.Begin(bedGroup.transform, anchor, BedFootprint, () => CompletePlacement(product));
     }
 
     private void BeginHive(DachaMarket.Product product)
@@ -164,7 +233,6 @@ internal sealed class DachaExpansion
         });
     }
 
-    // Обучение использует одну пару. Остальные две остаются образцами для строительства.
     private HoneyHive FreeTemplate()
     {
         foreach (var hive in templates)
@@ -177,11 +245,11 @@ internal sealed class DachaExpansion
         product.InStock--;
         pendingObject = null;
         Selection = null;
+        if (GameServices.Instance != null) GameServices.Instance.SaveGame();
     }
 
     private void PairHivesAndBeds()
     {
-        // Среди свободных ульев и засаженных клумб сначала соединяем ближайшую пару.
         while (true)
         {
             HoneyHive closestHive = null;
@@ -202,6 +270,139 @@ internal sealed class DachaExpansion
                 }
             }
             if (closestHive == null || !closestHive.TryAssignBed(closestBed)) return;
+        }
+    }
+
+    public void SaveWorldState(List<PlacedObjectData> list)
+    {
+        list.Clear();
+
+        var allPlots = Object.FindObjectsByType<DachaPlot>(FindObjectsSortMode.None);
+        foreach (var plot in allPlots)
+        {
+            if (plot == null || !plot.gameObject.activeInHierarchy) continue;
+
+            var data = new PlacedObjectData
+            {
+                objectType = "Bed",
+                position = plot.transform.position,
+                rotation = plot.transform.rotation
+            };
+            if (plot.Flowers != null) data.flowerName = plot.Flowers.FlowerName;
+
+            list.Add(data);
+        }
+
+        var allHives = Object.FindObjectsByType<HoneyHive>(FindObjectsSortMode.None);
+        foreach (var hive in allHives)
+        {
+            if (hive == null || !hive.gameObject.activeInHierarchy) continue;
+
+            list.Add(new PlacedObjectData
+            {
+                objectType = "Hive",
+                position = hive.transform.position,
+                rotation = hive.transform.rotation
+            });
+        }
+    }
+
+    public void LoadWorldState(List<PlacedObjectData> list)
+    {
+        if (list == null || list.Count == 0) return;
+
+        PlantingCountChanged = null;
+
+        foreach (var data in list)
+        {
+            if (data.objectType == "Bed")
+            {
+                // --- ВОТ ТА САМАЯ ОЧИСТКА ---
+                if (Terrain.activeTerrain != null)
+                {
+                    float groundY = Terrain.activeTerrain.SampleHeight(data.position) + Terrain.activeTerrain.transform.position.y;
+                    if (Mathf.Abs(data.position.y - groundY) > 1.5f)
+                    {
+                        Debug.LogWarning($"[Cleanup] Удалена сломанная летающая грядка на позиции {data.position}");
+                        continue;
+                    }
+                }
+                // -----------------------------
+
+                var referenceHive = FreeTemplate();
+                var referenceGroup = referenceHive.Bed.transform.parent;
+
+                var bedGroup = Object.Instantiate(referenceGroup.gameObject, null, true);
+                bedGroup.name = "Клумба (Загруженная)";
+
+                bedGroup.transform.position = data.position;
+                bedGroup.transform.rotation = data.rotation;
+
+                var plot = bedGroup.GetComponent<DachaPlot>();
+                if (plot == null) plot = bedGroup.AddComponent<DachaPlot>();
+
+                var originalFlower = bedGroup.GetComponentInChildren<FlowerBed>(true);
+
+                if (originalFlower != null)
+                {
+                    plot.FlowerLocalPos = originalFlower.transform.localPosition;
+                    plot.FlowerLocalRot = originalFlower.transform.localRotation;
+                    plot.FlowerLocalScale = originalFlower.transform.localScale;
+                    Object.Destroy(originalFlower.gameObject);
+                }
+
+                var col = bedGroup.GetComponent<BoxCollider>();
+                if (col == null) col = bedGroup.AddComponent<BoxCollider>();
+                col.isTrigger = true;
+                col.center = plot.FlowerLocalPos + new Vector3(0, 0.5f, 0);
+                col.size = new Vector3(1.5f, 1f, 1.4f);
+
+                foreach (var swarm in bedGroup.GetComponentsInChildren<ParticleSystem>(true))
+                    swarm.gameObject.SetActive(false);
+
+                if (!string.IsNullOrEmpty(data.flowerName))
+                {
+                    FlowerBed sourceFlower = null;
+                    foreach (var t in templates)
+                    {
+                        if (t.Bed != null && t.Bed.FlowerName == data.flowerName)
+                        {
+                            sourceFlower = t.Bed; break;
+                        }
+                    }
+
+                    if (sourceFlower != null)
+                    {
+                        var flowers = Object.Instantiate(sourceFlower, bedGroup.transform, false);
+
+                        flowers.transform.localPosition = plot.FlowerLocalPos;
+                        flowers.transform.localRotation = plot.FlowerLocalRot;
+                        flowers.transform.localScale = plot.FlowerLocalScale;
+
+                        flowers.gameObject.SetActive(true);
+                        plot.Flowers = flowers;
+                        if (plantings != null) plantings.Add(flowers);
+                        hud.Register(flowers);
+                    }
+                }
+                bedGroup.SetActive(true);
+            }
+            else if (data.objectType == "Hive")
+            {
+                var template = FreeTemplate();
+                var hive = Object.Instantiate(template, template.transform.parent);
+                hive.name = "Улей";
+                hive.transform.position = data.position;
+                hive.transform.rotation = data.rotation;
+                hive.PrepareNewHive();
+                hive.SetClock(clock);
+                hive.gameObject.SetActive(true);
+
+                newHives.Add(hive);
+                clock.RegisterSwarm(hive.transform);
+                hud.Register(hive.Bed, hive);
+                PairHivesAndBeds();
+            }
         }
     }
 }
