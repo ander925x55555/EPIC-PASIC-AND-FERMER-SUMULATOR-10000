@@ -17,6 +17,7 @@ public class BuildingsInteracting : MonoBehaviour
             SetHighlight(null);
             return;
         }
+        if (TryGetComponent<PlayerMove>(out var player) && player.BlocksRestInteraction) return;
         HandlePointer(camera.ScreenPointToRay(Input.mousePosition), Input.GetMouseButtonDown(1));
     }
 
@@ -39,6 +40,7 @@ public class BuildingsInteracting : MonoBehaviour
 
         foreach (var hit in hits)
         {
+            if (hit.collider.GetComponent<DachaRestSpot>() != null) return hit.collider;
             if (!hit.collider.CompareTag("Clickable")) continue;
 
             // Ульи и клумбы с этой настройкой доступны по ПКМ из любой точки карты.
@@ -71,6 +73,8 @@ public class BuildingsInteracting : MonoBehaviour
     private void TryInteract(GameObject obj)
     {
         if (obj == null) return;
+
+        if (obj.TryGetComponent<DachaRestSpot>(out var spot) && TryGetComponent<PlayerMove>(out var player) && player.TryRest(spot)) return;
 
         if (obj.TryGetComponent<InteractableObject>(out var target))
         {

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.EventSystems;
 
 [DefaultExecutionOrder(-100)]
@@ -41,8 +41,18 @@ public sealed partial class DachaTutorial : MonoBehaviour
     public Step CurrentStep { get; private set; }
     public bool OrderDelivered => Market.Unlocked;
     public int Coins => Market.Coins;
+    internal HoneyHive TutorialHive => firstHive;
     public FlowerBed ChosenFlower => firstHive != null ? firstHive.Bed : null;
     internal bool PreviewingMove => Expansion.IsMoving && builder.IsBuilding;
+    internal bool TutorialNeedsDeposit => CurrentStep == Step.Harvest &&
+        (CarriedCombs >= HoneycombCarry.Capacity || OrderStock + CarriedCombs >= FirstOrderAmount);
+
+    internal void DismissTina()
+    {
+        var tina = FindAnyObjectByType<GrandmaGuide>();
+        if (tina != null) tina.gameObject.SetActive(false);
+    }
+
     public bool CanDeliver => CurrentStep == Step.Deliver && OrderStock >= FirstOrderAmount;
     public int OrderStock => shed.Stock.CountFor(ChosenFlower);
     public int CarriedCombs => inventory.TotalCount;
@@ -184,6 +194,7 @@ public sealed partial class DachaTutorial : MonoBehaviour
         firstHive.EndTutorialProduction();
         Market.OpenAfterTutorial(FirstOrderReward);
         CurrentStep = Step.Done;
+        view.ShowTinaFarewell();
         return true;
     }
 

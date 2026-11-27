@@ -1,0 +1,144 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &2301590510381236636
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.235865
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.235865
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.235865
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 6.8
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.5143799
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 4.9
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.29829052
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.95447516
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8485126315223446830, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_UpdateWhenOffscreen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8485126315223446830, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 1cfae954d835c4143828f848752c4aee, type: 2}
+    - target: {fileID: -7878763138730158251, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_UpdateWhenOffscreen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -7878763138730158251, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 999ca5ff9e3ef9840b2a80ca5ab12df2, type: 2}
+    - target: {fileID: 919132149155446097, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_Name
+      value: Grandma
+      objectReference: {fileID: 0}
+    - target: {fileID: 5615328971242200585, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: m_UpdateWhenOffscreen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5615328971242200585, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a7c6920a5b9e05244ba4760e818f68f9, type: 2}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4767990053280508369}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3410305637037439866}
+  m_SourcePrefab: {fileID: 100100000, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+--- !u!1 &1383042201900170445 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 8779ca1ec83923d4b92b5c486d592696, type: 3}
+  m_PrefabInstance: {fileID: 2301590510381236636}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &4767990053280508369
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1383042201900170445}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: af73b28690f327747a1c1d727396832f, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &3410305637037439866
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1383042201900170445}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 554acab9ba24fb44a9c04de8c89fa920, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GrandmaGuide
+  tutorial: {fileID: 0}
+  player: {fileID: 0}
+  animator: {fileID: 4767990053280508369}
+  welcomePosition: {fileID: 0}

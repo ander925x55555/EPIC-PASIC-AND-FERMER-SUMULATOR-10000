@@ -484,6 +484,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         if (activeScreen != this || !tutorial.TryDeliver()) return;
         lastDelivery = $"Первый заказ выполнен · +{DachaTutorial.FirstOrderReward} мон.";
         Refresh();
+        Close();
     }
 
     private void SubmitAt(int slot)

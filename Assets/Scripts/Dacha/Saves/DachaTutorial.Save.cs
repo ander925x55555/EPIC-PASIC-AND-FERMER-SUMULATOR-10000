@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -84,6 +84,7 @@ public sealed partial class DachaTutorial
         if (save.hasPlayerPosition && inventory.TryGetComponent<NavMeshAgent>(out var agent) && agent.isOnNavMesh &&
             NavMesh.SamplePosition(save.playerPosition, out var hit, .5f, agent.areaMask))
             agent.Warp(hit.position);
+        if (CurrentStep == Step.Done) DismissTina();
         return true;
     }
 

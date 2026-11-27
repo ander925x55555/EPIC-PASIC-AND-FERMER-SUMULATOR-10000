@@ -8,6 +8,7 @@ public sealed class DachaClock : MonoBehaviour
     private static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
     private static readonly Color Moonlight = new Color32(149, 176, 249, 255);
     private static readonly Color Sunset = new Color32(255, 182, 122, 255);
+    private const float AwakeNightSpeed = .08f;
     private const int Sunrise = 6 * 60;
     private const int SunsetHour = 20 * 60;
 
@@ -58,6 +59,7 @@ public sealed class DachaClock : MonoBehaviour
     private float originalSunIntensity, originalAmbient, originalExposure;
     private bool running, lastNight;
     private double elapsed;
+    internal float RestSpeed { get; set; } = 1f;
 
     private void OnEnable()
     {
@@ -121,10 +123,29 @@ public sealed class DachaClock : MonoBehaviour
         }
     }
 
+    internal void Advance(float seconds)
+    {
+        if (RestSpeed > 2f)
+        {
+            elapsed += System.Math.Min(seconds * RestSpeed, CycleLength - CycleTime + .001f);
+            return;
+        }
+
+        // Ночь продолжается без сна, но заметно медленнее дня.
+        if (!IsNight)
+        {
+            double dayStep = System.Math.Min(seconds * RestSpeed, daylightSeconds - CycleTime);
+            elapsed += dayStep;
+            seconds -= (float)(dayStep / RestSpeed);
+        }
+
+        elapsed += seconds * AwakeNightSpeed;
+    }
+
     private void Update()
     {
         if (!running) return;
-        elapsed += Time.deltaTime;
+        Advance(Time.deltaTime);
         ApplyLighting();
 
         // --- БЛОК МУЗЫКИ 3 ---

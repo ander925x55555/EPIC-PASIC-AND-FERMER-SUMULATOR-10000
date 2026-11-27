@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -6,13 +6,14 @@ using static WorkshopStyle;
 
 internal sealed partial class DachaTutorialView
 {
-    private enum SessionPage { Title, Playing, Pause, Restart, ReturnToTitle }
+    private enum SessionPage { Title, Playing, Pause, Restart, ReturnToTitle, TinaFarewell }
 
     private static bool openFlowersAfterReload;
     private SessionPage sessionPage;
     private RectTransform sessionLayer, sessionOverlay, sessionCard, menuToggle;
     private Button playSession, quitSession, continueSession, restartSession, returnToTitle, confirmSession, cancelSession;
-    private Button saveSession, loadSession;
+    private Button saveSession, loadSession, thanksTina;
+    private RectTransform tinaFarewellCard;
     private Button[] sessionButtons;
     private MasterVolume sessionVolume;
     private RectTransform volumeRow, volumeTrack, volumeThumb;
@@ -89,9 +90,19 @@ internal sealed partial class DachaTutorialView
             WorkshopSkin.Button(Fill(volumeThumb, Tomato));
         }
 
+        tinaFarewellCard = Panel("Прощание с Тиной", Center, Center, Vector2.zero, 420, 278);
+        tinaFarewellCard.SetParent(sessionOverlay, false);
+        Picture(Box(tinaFarewellCard, "Портрет Тины", 24, 22, 76, 76), "Portraits/Tina Portrait", Color.white);
+        Heading(tinaFarewellCard, "Тина", 118, 37, 278, 40);
+        var farewell = Text(tinaFarewellCard,
+            "Ну вот, первый заказ сдан! Теперь этот участок полностью твой, а я наконец перееду в город. Береги нашу пасеку!",
+            25, 116, 370, 87, 18, Ink);
+        farewell.textWrappingMode = TextWrappingModes.Normal;
+        thanksTina = WorkshopButton(tinaFarewellCard, "Спасибо, Тина!", 25, 217, 370, 39,
+            () => { tutorial.DismissTina(); ShowSessionPage(SessionPage.Playing); }, honey: true);
         sessionButtons = new[]
         {
-            toggleButton, playSession, quitSession, continueSession, restartSession, returnToTitle, confirmSession, cancelSession, saveSession, loadSession
+            toggleButton, playSession, quitSession, continueSession, restartSession, returnToTitle, confirmSession, cancelSession, saveSession, loadSession, thanksTina
         };
 
         bool skipTitle = openFlowersAfterReload;
@@ -109,6 +120,8 @@ internal sealed partial class DachaTutorialView
             return;
         }
     }
+
+    internal void ShowTinaFarewell() => ShowSessionPage(SessionPage.TinaFarewell);
 
     private void ShowSessionPage(SessionPage page)
     {
@@ -134,8 +147,10 @@ internal sealed partial class DachaTutorialView
         if (page != SessionPage.Playing)
             sessionLayer.SetAsLastSibling();
 
-        root.gameObject.SetActive(!titlePage);
+        root.gameObject.SetActive(!titlePage && page != SessionPage.TinaFarewell);
         sessionOverlay.gameObject.SetActive(page != SessionPage.Playing);
+        sessionCard.gameObject.SetActive(page != SessionPage.TinaFarewell);
+        tinaFarewellCard.gameObject.SetActive(page == SessionPage.TinaFarewell);
         playSession.gameObject.SetActive(titlePage);
         quitSession.gameObject.SetActive(titlePage);
         sessionCard.sizeDelta = new Vector2(392, pausePage ? 378 : 318);
@@ -169,6 +184,7 @@ internal sealed partial class DachaTutorialView
             !warehouse.gameObject.activeSelf && !workbench.gameObject.activeSelf && !RemovalDialogOpen);
         UpdateVolumeControl();
         sessionCard.localScale = Vector3.one * Fit(canvas.rect.size - new Vector2(30, 30), sessionCard.sizeDelta);
+        tinaFarewellCard.localScale = Vector3.one * Fit(canvas.rect.size - new Vector2(30, 30), tinaFarewellCard.sizeDelta);
     }
 
     private void UpdateVolumeControl()

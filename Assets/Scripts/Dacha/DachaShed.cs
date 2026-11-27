@@ -14,6 +14,7 @@ public sealed class DachaShed : MonoBehaviour, IInteractable
 
     internal HoneyStock Stock { get; } = new HoneyStock(CombCapacity);
     internal HoneyStock Jars { get; } = new HoneyStock(JarCapacity);
+    internal Vector3 EntrancePoint => entrance != null ? entrance.position : transform.position;
     internal GameObject WorkbenchModel => workbenchModel;
     internal GameObject CombModel => combModel;
     internal Material JarGlass => jarGlass;

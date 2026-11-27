@@ -35,6 +35,7 @@ public class PlayerMove : MonoBehaviour
 
     private void Update()
     {
+        if (UpdateRest()) return;
         if (Input.GetMouseButtonDown(0))
         {
             if (ComputerOrdersScreen.BlocksGameInput || (tutorial != null && tutorial.BlocksMovementClick))
@@ -106,6 +107,7 @@ public class PlayerMove : MonoBehaviour
 
     public bool TryMoveTo(Vector3 destination)
     {
+        if (IsResting) return false;
         var path = pathfinder != null ? pathfinder.FindPath(transform.position, destination) : null;
         if (path == null || path.Count == 0) return false;
         Follow(path, null);
@@ -114,6 +116,7 @@ public class PlayerMove : MonoBehaviour
 
     internal bool TryApproach(Bounds target, System.Action reached, float maxDistance = 1.12f)
     {
+        if (IsResting) return false;
         if (DistanceTo(target, transform.position) <= maxDistance)
         {
             currentPath = null;
@@ -151,7 +154,7 @@ public class PlayerMove : MonoBehaviour
         if (best == null) return false;
         Follow(best, () =>
         {
-            if (DistanceTo(target, transform.position) <= maxDistance) reached();
+            if (!IsResting && DistanceTo(target, transform.position) <= maxDistance) reached();
         });
         return true;
     }
@@ -215,5 +218,68 @@ public class PlayerMove : MonoBehaviour
             height = hit.point.y + groundOffset;
         }
         return height;
+    }
+    [SerializeField] private DachaClock restClock;
+    private DachaRestSpot restSpot;
+    private Vector3 standingPosition;
+    private Quaternion standingRotation;
+    private static readonly int Sitting = Animator.StringToHash("Sit");
+    private static readonly int Sleeping = Animator.StringToHash("Sleep");
+    private static readonly int Idle = Animator.StringToHash("Idle");
+
+    private int lastRestFrame = -1;
+    internal bool BlocksRestInteraction => IsResting || lastRestFrame == Time.frameCount;
+    internal bool IsResting => restSpot != null;
+
+    internal bool TryRest(DachaRestSpot spot)
+    {
+        if (restClock == null || spot == null) return false;
+        if (IsResting)
+        {
+            StopRest();
+            return true;
+        }
+        if (!CanRestAt(spot)) return true;
+        if (!TryApproach(spot.Bounds, () => StartRest(spot))) ShowFeedback("Сюда не получается подойти.");
+        return true;
+    }
+
+    private bool CanRestAt(DachaRestSpot spot)
+    {
+        if (spot.IsBed == restClock.IsNight) return true;
+        ShowFeedback(spot.IsBed ? "Спать можно ночью." : "На лавочке можно сидеть днём.");
+        return false;
+    }
+
+    private void StartRest(DachaRestSpot spot)
+    {
+        if (!CanRestAt(spot)) return;
+        standingPosition = transform.position;
+        standingRotation = transform.rotation;
+        transform.SetPositionAndRotation(spot.Pose.position, spot.Pose.rotation * Quaternion.Euler(facingEuler));
+        restSpot = spot;
+        restClock.RestSpeed = spot.IsBed ? 24f : 2f;
+        animator.SetBool(Moving, false);
+        animator.CrossFadeInFixedTime(spot.IsBed ? Sleeping : Sitting, .12f);
+        ShowFeedback(spot.IsBed ? "Кот спит до утра." : "Время ×2 · ПКМ — встать");
+    }
+
+    private bool UpdateRest()
+    {
+        if (!IsResting) return false;
+        if (restSpot.IsBed != restClock.IsNight ||
+            (Time.timeScale > 0f && Input.GetMouseButtonDown(1) && !ComputerOrdersScreen.BlocksGameInput &&
+                (tutorial == null || !tutorial.BlocksWorldInteraction)))
+            StopRest();
+        return true;
+    }
+
+    private void StopRest()
+    {
+        lastRestFrame = Time.frameCount;
+        restSpot = null;
+        restClock.RestSpeed = 1f;
+        transform.SetPositionAndRotation(standingPosition, standingRotation);
+        animator.CrossFadeInFixedTime(Idle, .12f);
     }
 }

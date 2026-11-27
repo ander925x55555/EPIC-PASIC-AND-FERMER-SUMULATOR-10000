@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using static WorkshopStyle;
@@ -51,10 +51,12 @@ internal sealed partial class DachaTutorialView
         root.anchorMax = Vector2.one;
         backdrop = Fill(root, new Color32(73, 54, 41, 137), true);
 
-        choice = Panel("Выбор первых цветов", Center, Center, Vector2.zero, ChoiceWidth, 328);
-        Heading(choice, "Выбери цветы", 21, 16, 378, 38);
-        Text(choice, "Первая клумба и улей бесплатные.", 22, 54, 378, 29, 15, Muted);
-        Fill(Box(choice, "Линия над списком", 22, 92, 376, 1), Rule);
+        choice = Panel("Выбор первых цветов", Center, Center, Vector2.zero, ChoiceWidth, 400);
+        Heading(choice, "Тина", 21, 16, 75, 38);
+        var welcome = Text(choice, "Этот участок теперь твой. Начнём с пасеки: выбери цветы, а первую клумбу и улей я тебе подарю.", 22, 74, 376, 64, 16, Ink);
+        welcome.textWrappingMode = TextWrappingModes.Normal;
+        Picture(Box(choice, "Портрет Тины", 108, 13, 44, 44), "Portraits/Tina Portrait", Color.white);
+        Fill(Box(choice, "Линия над списком", 22, 151, 376, 1), Rule);
 
         prompt = Panel("Подсказка", Vector2.up, Vector2.up, new Vector2(22, -22), PromptWidth, 96);
         WorkshopSkin.Sheet(Fill(Box(prompt, "Красная закладка", 9, 15, 5, 64), Tomato));
@@ -65,6 +67,7 @@ internal sealed partial class DachaTutorialView
         instruction = Text(prompt, "", 24, 52, PromptWidth - 45, 37, 15, Muted,
             alignment: TextAlignmentOptions.TopLeft);
         instruction.textWrappingMode = TextWrappingModes.Normal;
+        BuildGrandmaGuide();
 
         toolbar = Rect(root, "Инструменты", Vector2.zero, Vector2.zero, new Vector2(22, 20), new Vector2(172, 45));
         Rounded(Fill(toolbar, Border));
@@ -179,7 +182,7 @@ internal sealed partial class DachaTutorialView
         for (int i = 0; i < choices.Length; i++)
         {
             var flowers = choices[i].Bed;
-            var row = Box(choice, flowers.FlowerName, 22, 93 + i * 70, 376, 70);
+            var row = Box(choice, flowers.FlowerName, 22, 160 + i * 70, 376, 70);
             var face = choiceFaces[i] = Fill(row, Paper, true);
             var photo = Box(row, "Карточка растения", 0, 7, 88, 56);
             Fill(photo, FlowerPaper(flowers.FlowerColor));
@@ -225,6 +228,7 @@ internal sealed partial class DachaTutorialView
         backdrop.enabled = choosing;
         choice.gameObject.SetActive(choosing);
         bool building = tutorial.Expansion.IsOpen;
+        RefreshGrandmaGuide(step, building);
         bool removing = tutorial.Expansion.IsRemoving;
         bool moving = tutorial.Expansion.IsMoving;
         var selection = tutorial.Expansion.Selection;
@@ -339,7 +343,7 @@ internal sealed partial class DachaTutorialView
     {
         int minute = clock.MinutesOfDay;
         clockFace.text = $"День {clock.DayNumber} · {minute / 60:00}:{minute % 60:00}";
-        clockPhase.text = clock.IsNight ? "Ночь" : "Светлое время";
+        clockPhase.text = clock.IsNight ? "Ночь · пора спать" : clock.RestSpeed == 2f ? "На лавочке · ×2" : "Светлое время";
     }
 
     private void RefreshBuildMenu()
