@@ -7,6 +7,9 @@ public sealed class HouseAccess : MonoBehaviour
     [SerializeField] private Collider doorwayTarget;
     [SerializeField] private GameObject animationRoot;
     [SerializeField] private AnimationClip doorOpening;
+    [SerializeField] private string doorPath = "Дверь";
+    // Локальный поворот взят из конечного кадра исходной анимации дома.
+    [SerializeField] private Vector3 doorOpenRotation = new Vector3(0, 0, 90);
     [SerializeField] private MeshRenderer roof;
     [SerializeField] private Material transparentRoof;
     // Точка назначения на полу. Координаты заданы относительно дома.
@@ -18,6 +21,15 @@ public sealed class HouseAccess : MonoBehaviour
     private Color[] solidColors;
     private ShadowCastingMode solidShadowMode;
     private float doorTime;
+    private Transform doorPivot;
+    private Quaternion closedDoorRotation;
+
+    private void Awake()
+    {
+        if (animationRoot == null) return;
+        doorPivot = animationRoot.transform.Find(doorPath);
+        if (doorPivot != null) closedDoorRotation = doorPivot.localRotation;
+    }
     private float roofFade;
 
     public bool TryGetEntrance(Collider target, out Vector3 point)
@@ -26,7 +38,7 @@ public sealed class HouseAccess : MonoBehaviour
         return target == doorwayTarget;
     }
 
-    private void Update()
+    private void LateUpdate()
     {
         if (player == null) return;
         // Проверяем две зоны относительно дома: комнату для крыши и подход к двери.
@@ -44,16 +56,16 @@ public sealed class HouseAccess : MonoBehaviour
 
     private void UpdateDoor(bool open)
     {
-        if (doorOpening == null || animationRoot == null) return;
+        if (doorPivot == null) return;
+        float duration = doorOpening != null && doorOpening.length > 0 ? doorOpening.length : .625f;
+        float targetTime = open ? duration : 0f;
+        doorTime = Mathf.MoveTowards(doorTime, targetTime, Time.deltaTime * 1.55f);
 
-        // Для закрытия прокручиваем исходный клип открытия назад от текущего кадра.
-        float targetTime = open ? doorOpening.length : 0f;
-        float nextTime = Mathf.MoveTowards(doorTime, targetTime, Time.deltaTime * 1.55f);
-
-        if (nextTime == doorTime) return;
-
-        doorTime = nextTime;
-        doorOpening.SampleAnimation(animationRoot, doorTime);
+        // SampleAnimation работает в редакторе, но не изменял дверь в Windows-сборке.
+        // Применяем позу явно после Animator: одинаково при открытии и закрытии.
+        float progress = Mathf.SmoothStep(0, 1, doorTime / duration);
+        doorPivot.localRotation = closedDoorRotation * Quaternion.Slerp(Quaternion.identity,
+            Quaternion.Euler(doorOpenRotation), progress);
     }
 
     private void UpdateRoof(bool inside)
@@ -110,8 +122,7 @@ public sealed class HouseAccess : MonoBehaviour
     private void OnDisable()
     {
         RestoreRoof();
-        if (doorTime > 0f && doorOpening != null && animationRoot != null)
-            doorOpening.SampleAnimation(animationRoot, 0f);
+        if (doorPivot != null) doorPivot.localRotation = closedDoorRotation;
         doorTime = 0f;
     }
 

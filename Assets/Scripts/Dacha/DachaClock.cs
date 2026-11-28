@@ -6,8 +6,6 @@ public sealed class DachaClock : MonoBehaviour
 {
     private static readonly int SkyExposure = Shader.PropertyToID("_Exposure");
     private static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
-    private static readonly Color Moonlight = new Color32(149, 176, 249, 255);
-    private static readonly Color Sunset = new Color32(255, 182, 122, 255);
     private const float AwakeNightSpeed = .08f;
     private const int Sunrise = 6 * 60;
     private const int SunsetHour = 20 * 60;
@@ -57,6 +55,9 @@ public sealed class DachaClock : MonoBehaviour
     private Color originalSunColor, originalSkyColor;
     private Quaternion originalSunRotation;
     private float originalSunIntensity, originalAmbient, originalExposure;
+    private UnityEngine.Rendering.AmbientMode originalAmbientMode;
+    private Color originalAmbientSky, originalAmbientEquator, originalAmbientGround, originalFogColor;
+    private float originalReflection;
     private bool running, lastNight;
     private double elapsed;
     internal float RestSpeed { get; set; } = 1f;
@@ -78,6 +79,12 @@ public sealed class DachaClock : MonoBehaviour
         // -------------------------------------
 
         originalAmbient = RenderSettings.ambientIntensity;
+        originalAmbientMode = RenderSettings.ambientMode;
+        originalAmbientSky = RenderSettings.ambientSkyColor;
+        originalAmbientEquator = RenderSettings.ambientEquatorColor;
+        originalAmbientGround = RenderSettings.ambientGroundColor;
+        originalFogColor = RenderSettings.fogColor;
+        originalReflection = RenderSettings.reflectionIntensity;
         if (sunlight != null)
         {
             originalSunColor = sunlight.color;
@@ -95,6 +102,10 @@ public sealed class DachaClock : MonoBehaviour
         }
 
         lastNight = IsNight;
+        // Существующие рои регистрируем один раз; новые — при размещении клумбы/улья.
+        // Брызги лейки не должны попадать под управление сменой суток.
+        foreach (var swarm in FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+            RegisterSwarm(swarm.transform);
         ApplyLighting();
         StartCoroutine(FadeInMusic());
     }
@@ -117,6 +128,9 @@ public sealed class DachaClock : MonoBehaviour
     {
         foreach (var swarm in root.GetComponentsInChildren<ParticleSystem>())
         {
+            var renderer = swarm.GetComponent<ParticleSystemRenderer>();
+            // Пчёлы используют меш модели; вода — billboard. Утро запускает только пчёл.
+            if (renderer == null || renderer.renderMode != ParticleSystemRenderMode.Mesh) continue;
             if (swarms.Contains(swarm)) continue;
             swarms.Add(swarm);
             if (IsNight) SetSwarmActive(swarm, false);
@@ -139,7 +153,7 @@ public sealed class DachaClock : MonoBehaviour
             seconds -= (float)(dayStep / RestSpeed);
         }
 
-        elapsed += seconds * AwakeNightSpeed;
+        elapsed += seconds * AwakeNightSpeed * RestSpeed;
     }
 
     private void Update()
@@ -153,16 +167,6 @@ public sealed class DachaClock : MonoBehaviour
         CheckMusic(nightSource, nightPlaylist, ref nightIndex);
         // ------------------------------
 
-        var allSwarms = FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None);
-        foreach (var s in allSwarms)
-        {
-            // Если это пчелы (у тебя на них висит ParticleSystem) и их нет в списке
-            if (!swarms.Contains(s))
-            {
-                // Регистрируем их
-                RegisterSwarm(s.transform);
-            }
-        }
         if (IsNight == lastNight) return;
         lastNight = IsNight;
         FindFirstObjectByType<DachaTutorial>()?.Market.RefreshAllOrders();
@@ -204,15 +208,29 @@ public sealed class DachaClock : MonoBehaviour
                 ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(CycleLength - transition, CycleLength, phase))
                 : Mathf.SmoothStep(1, 0, Mathf.InverseLerp(daylightSeconds - transition, daylightSeconds, phase));
         }
+        // Свет привязан к непрерывному времени, а не к округлённым минутам HUD.
+        // Поэтому загрузка сохранения и ускорение во сне сразу дают правильный оттенок.
+        float hour = IsNight
+            ? Mathf.Lerp(20f, 30f, (phase - daylightSeconds) / nightSeconds)
+            : Mathf.Lerp(6f, 20f, phase / daylightSeconds);
+        var lighting = EvaluateLighting(hour);
+        if (sunlight != null)
         {
-            float warmth = IsNight ? .18f : .48f;
-            Color tint = Color.Lerp(Moonlight, originalSunColor, daylight);
-            sunlight.color = Color.Lerp(tint, Sunset, Mathf.Sin(Mathf.PI * daylight) * warmth);
-            sunlight.intensity = originalSunIntensity * Mathf.Lerp(.23f, 1, daylight);
-            float angle = 14f * Mathf.Sin(2 * Mathf.PI * phase / CycleLength);
-            sunlight.transform.rotation = Quaternion.AngleAxis(angle, Vector3.up) * originalSunRotation;
+            sunlight.color = lighting.SunColor;
+            sunlight.intensity = originalSunIntensity * lighting.Intensity;
+            float azimuth = originalSunRotation.eulerAngles.y + 22f * Mathf.Sin(hour / 24f * Mathf.PI * 2f);
+            sunlight.transform.rotation = Quaternion.Euler(lighting.Elevation, azimuth, 0f);
         }
-        RenderSettings.ambientIntensity = originalAmbient * Mathf.Lerp(.42f, 1, daylight);
+
+        // Trilight меняет окружающий свет в реальном времени без перепекания освещения.
+        // Небо даёт прохладный свет, земля — мягкий тёплый отскок; ночью сохраняется читаемость.
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = lighting.AmbientSky;
+        RenderSettings.ambientEquatorColor = lighting.AmbientSky * .65f;
+        RenderSettings.ambientGroundColor = Color.Lerp(lighting.AmbientSky * .3f,
+            new Color(.28f, .23f, .16f), lighting.Intensity * .45f);
+        RenderSettings.reflectionIntensity = originalReflection * Mathf.Lerp(.3f, 1f, lighting.Intensity);
+        if (RenderSettings.fog) RenderSettings.fogColor = lighting.SkyColor;
 
         // --- БЛОК МУЗЫКИ 4 ---
         if (daySource != null) daySource.volume = daylight * musicVolume * masterVolumeMultiplier;
@@ -220,11 +238,56 @@ public sealed class DachaClock : MonoBehaviour
         // ------------------------------------------
 
         if (sky == null) return;
-        sky.SetFloat(SkyExposure, originalExposure * Mathf.Lerp(.34f, 1, daylight));
+        sky.SetFloat(SkyExposure, originalExposure * lighting.Exposure);
         if (sky.HasProperty(SkyTint))
-            sky.SetColor(SkyTint, Color.Lerp(new Color(.28f, .34f, .56f), originalSkyColor, daylight));
+            sky.SetColor(SkyTint, Color.Lerp(originalSkyColor, lighting.SkyColor, .7f));
 
         
+    }
+
+    private struct LightingState
+    {
+        public float Hour, Intensity, Elevation, Exposure;
+        public Color SunColor, AmbientSky, SkyColor;
+        public LightingState(float hour, float intensity, float elevation, float exposure,
+            Color sun, Color ambient, Color skyColor)
+        {
+            Hour = hour; Intensity = intensity; Elevation = elevation; Exposure = exposure;
+            SunColor = sun; AmbientSky = ambient; SkyColor = skyColor;
+        }
+    }
+
+    // Опорные состояния: лунная ночь, розовый рассвет, день и янтарный закат.
+    // 00:00 и 24:00 совпадают, чтобы в полночь не было скачка.
+    private static readonly LightingState[] LightingKeys =
+    {
+        new LightingState(0, .16f, 32, .22f, new Color(.58f,.68f,1f), new Color(.13f,.18f,.30f), new Color(.18f,.23f,.43f)),
+        new LightingState(4.5f, .14f, 18, .24f, new Color(.63f,.68f,1f), new Color(.14f,.18f,.29f), new Color(.27f,.26f,.43f)),
+        new LightingState(6, .32f, 12, .60f, new Color(1f,.68f,.50f), new Color(.40f,.34f,.40f), new Color(.72f,.48f,.49f)),
+        new LightingState(8, .85f, 36, .95f, new Color(1f,.91f,.78f), new Color(.48f,.55f,.62f), new Color(.52f,.66f,.79f)),
+        new LightingState(12, 1f, 58, 1f, new Color(1f,.96f,.86f), new Color(.53f,.60f,.67f), new Color(.50f,.66f,.82f)),
+        new LightingState(16.5f, .90f, 38, .95f, new Color(1f,.89f,.72f), new Color(.49f,.54f,.59f), new Color(.58f,.66f,.76f)),
+        new LightingState(19, .55f, 13, .65f, new Color(1f,.57f,.29f), new Color(.40f,.33f,.37f), new Color(.75f,.42f,.35f)),
+        new LightingState(20, .28f, 9, .38f, new Color(.86f,.60f,.66f), new Color(.23f,.23f,.35f), new Color(.40f,.29f,.48f)),
+        new LightingState(22, .16f, 26, .22f, new Color(.58f,.68f,1f), new Color(.13f,.18f,.30f), new Color(.18f,.23f,.43f)),
+        new LightingState(24, .16f, 32, .22f, new Color(.58f,.68f,1f), new Color(.13f,.18f,.30f), new Color(.18f,.23f,.43f))
+    };
+
+    private static LightingState EvaluateLighting(float hour)
+    {
+        hour = Mathf.Repeat(hour, 24f);
+        for (int i = 1; i < LightingKeys.Length; i++)
+        {
+            var to = LightingKeys[i];
+            if (hour > to.Hour) continue;
+            var from = LightingKeys[i - 1];
+            float t = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from.Hour, to.Hour, hour));
+            return new LightingState(hour, Mathf.Lerp(from.Intensity, to.Intensity, t),
+                Mathf.Lerp(from.Elevation, to.Elevation, t), Mathf.Lerp(from.Exposure, to.Exposure, t),
+                Color.Lerp(from.SunColor, to.SunColor, t), Color.Lerp(from.AmbientSky, to.AmbientSky, t),
+                Color.Lerp(from.SkyColor, to.SkyColor, t));
+        }
+        return LightingKeys[0];
     }
 
     private static void SetSwarmActive(ParticleSystem swarm, bool active)
@@ -259,6 +322,12 @@ public sealed class DachaClock : MonoBehaviour
             sunlight.transform.rotation = originalSunRotation;
         }
         RenderSettings.ambientIntensity = originalAmbient;
+        RenderSettings.ambientMode = originalAmbientMode;
+        RenderSettings.ambientSkyColor = originalAmbientSky;
+        RenderSettings.ambientEquatorColor = originalAmbientEquator;
+        RenderSettings.ambientGroundColor = originalAmbientGround;
+        RenderSettings.reflectionIntensity = originalReflection;
+        RenderSettings.fogColor = originalFogColor;
         if (sky == null) return;
         if (RenderSettings.skybox == sky) RenderSettings.skybox = originalSky;
         Destroy(sky);

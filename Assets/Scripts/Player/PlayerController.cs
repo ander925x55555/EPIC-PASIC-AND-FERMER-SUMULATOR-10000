@@ -24,6 +24,8 @@ public class PlayerMove : MonoBehaviour
     private System.Action onArrival;
 
     private AudioSource footstepSource;
+    private GrandmaGuide guide;
+    private float nextGuideRouteCheck;
 
     private void Awake()
     {
@@ -31,11 +33,12 @@ public class PlayerMove : MonoBehaviour
         if (pathfinder == null) pathfinder = FindAnyObjectByType<pathfinder>();
         if (camera == null) camera = Camera.main;
         footstepSource = GetComponent<AudioSource>();
+        guide = FindAnyObjectByType<GrandmaGuide>();
     }
 
     private void Update()
     {
-        if (UpdateRest()) return;
+        UpdateRest();
         if (Input.GetMouseButtonDown(0))
         {
             if (ComputerOrdersScreen.BlocksGameInput || (tutorial != null && tutorial.BlocksMovementClick))
@@ -44,8 +47,14 @@ public class PlayerMove : MonoBehaviour
                 HandleClick(Input.mousePosition, Time.unscaledTime);
         }
 
+        // Во время сидения слушаем двойной ЛКМ, но не запускаем движение до подъёма.
+        if (IsResting) return;
+
+        // Пока NavMesh обновляет движущееся препятствие, не шагаем внутрь Тины.
+        bool waitingForGuide = UpdateGuideAvoidance();
+
         // 1. Проверяем, есть ли у нас маршрут
-        bool moving = currentPath != null && pathIndex < currentPath.Count;
+        bool moving = !waitingForGuide && currentPath != null && pathIndex < currentPath.Count;
 
         if (animator != null) animator.SetBool(Moving, moving);
 
@@ -81,6 +90,43 @@ public class PlayerMove : MonoBehaviour
         if (pathIndex >= currentPath.Count) Arrive();
     }
 
+    private bool UpdateGuideAvoidance()
+    {
+        if (guide == null || !guide.isActiveAndEnabled || currentPath == null || pathIndex >= currentPath.Count)
+            return false;
+        const float clearance = .72f;
+        Vector3 from = transform.position;
+        if (!GuideBlocksStep(from, currentPath[pathIndex], guide.transform.position, clearance)) return false;
+
+        // Пересчитываем путь к прежней цели, сохраняя действие по прибытии (сбор, полив).
+        // Карвинг обновляется не мгновенно: при старом маршруте кот ждёт, а не проходит сквозь NPC.
+        if (Time.time >= nextGuideRouteCheck && pathfinder != null)
+        {
+            nextGuideRouteCheck = Time.time + .25f;
+            var route = pathfinder.FindPath(from, currentPath[currentPath.Count - 1]);
+            if (route != null && route.Count > 0)
+            {
+                currentPath = route;
+                pathIndex = 0;
+            }
+        }
+        return GuideBlocksStep(from, currentPath[pathIndex], guide.transform.position, clearance);
+    }
+
+    internal static bool GuideBlocksStep(Vector3 from, Vector3 to, Vector3 centre, float radius)
+    {
+        from.y = to.y = centre.y = 0f;
+        Vector3 delta = to - from;
+        float lengthSquared = delta.sqrMagnitude;
+        if (lengthSquared < .000001f) return false;
+        float startDistance = (from - centre).sqrMagnitude;
+        float projection = Vector3.Dot(centre - from, delta);
+        // Если Тина подошла вплотную, разрешаем коту выйти наружу, но не углубляться в её тело.
+        if (startDistance < radius * radius && projection <= 0f) return false;
+        Vector3 nearest = from + delta * Mathf.Clamp01(projection / lengthSquared);
+        return (nearest - centre).sqrMagnitude < radius * radius;
+    }
+
     private void HandleClick(Vector2 position, float time)
     {
         // Переводим старую настройку в кадрах физики в секунды. Оба клика должны быть рядом на экране.
@@ -93,11 +139,20 @@ public class PlayerMove : MonoBehaviour
             if (camera != null &&
                 Physics.Raycast(camera.ScreenPointToRay(position), out var hit, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                // Клик по двери ведёт к заданной точке внутри дома, клик по земле — к точке попадания луча.
+                // Встаём с лавочки только после двойного клика по допустимой цели.
+                // Одиночный клик и нажатия по интерфейсу не прерывают отдых.
+                Vector3 destination;
                 if (house != null && house.TryGetEntrance(hit.collider, out var entrance))
-                    TryMoveTo(entrance);
+                    destination = entrance;
                 else if (hit.collider.CompareTag("Ground"))
-                    TryMoveTo(hit.point);
+                    destination = hit.point;
+                else return;
+                if (IsResting)
+                {
+                    if (restSpot.IsBed) return;
+                    StopRest();
+                }
+                TryMoveTo(destination);
             }
             return;
         }
@@ -246,8 +301,8 @@ public class PlayerMove : MonoBehaviour
 
     private bool CanRestAt(DachaRestSpot spot)
     {
-        if (spot.IsBed == restClock.IsNight) return true;
-        ShowFeedback(spot.IsBed ? "Спать можно ночью." : "На лавочке можно сидеть днём.");
+        if (!spot.IsBed || restClock.IsNight) return true;
+        ShowFeedback("Спать можно ночью.");
         return false;
     }
 
@@ -261,13 +316,13 @@ public class PlayerMove : MonoBehaviour
         restClock.RestSpeed = spot.IsBed ? 24f : 2f;
         animator.SetBool(Moving, false);
         animator.CrossFadeInFixedTime(spot.IsBed ? Sleeping : Sitting, .12f);
-        ShowFeedback(spot.IsBed ? "Кот спит до утра." : "Время ×2 · ПКМ — встать");
+        ShowFeedback(spot.IsBed ? "Кот спит до утра." : "Время ×2 · ПКМ — встать, двойной ЛКМ — идти");
     }
 
     private bool UpdateRest()
     {
         if (!IsResting) return false;
-        if (restSpot.IsBed != restClock.IsNight ||
+        if ((restSpot.IsBed && !restClock.IsNight) ||
             (Time.timeScale > 0f && Input.GetMouseButtonDown(1) && !ComputerOrdersScreen.BlocksGameInput &&
                 (tutorial == null || !tutorial.BlocksWorldInteraction)))
             StopRest();
