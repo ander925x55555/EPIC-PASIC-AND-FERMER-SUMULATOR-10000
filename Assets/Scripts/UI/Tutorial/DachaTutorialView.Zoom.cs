@@ -1,5 +1,8 @@
 ﻿using UnityEngine;
 using static WorkshopStyle;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using TMPro;
 
 internal sealed partial class DachaTutorialView
 {
@@ -9,6 +12,9 @@ internal sealed partial class DachaTutorialView
     private FollowPlayer zoomCamera;
     private RectTransform zoomPanel, zoomTrack, zoomThumb, zoomPlus, zoomMinus;
     private bool zoomDragging;
+    private Button cameraMode;
+    private TMP_Text cameraModeLabel;
+    private CameraLockGraphic cameraModeLock;
 
     internal void BuildZoom(FollowPlayer camera)
     {
@@ -24,7 +30,27 @@ internal sealed partial class DachaTutorialView
         WorkshopSkin.Button(Fill(zoomThumb, Headline));
         WorkshopSkin.Button(Fill(Box(zoomThumb, "Янтарь", 2, 2, 24, ThumbHeight - 4), Gold));
         Rounded(Fill(Box(zoomThumb, "Насечка", 9, 9, 10, 2), Headline));
+        cameraMode = WorkshopButton(zoomPanel, "", -48, PanelHeight + 6, 96, 28, ToggleCameraMode, false, false);
+        cameraMode.gameObject.name = "Режим камеры";
+        var modeRect = (RectTransform)cameraMode.transform;
+        cameraModeLock = Box(modeRect, "Замок камеры", 5, 5, 18, 18).gameObject.AddComponent<CameraLockGraphic>();
+        cameraModeLock.raycastTarget = false;
+        cameraModeLabel = Text(modeRect, "", 25, 0, 65, 28, 11, Muted);
+        RefreshCameraMode();
         zoomPanel.gameObject.SetActive(false);
+    }
+
+    private void ToggleCameraMode()
+    {
+        zoomCamera.SetFreeCamera(!zoomCamera.FreeCamera);
+        RefreshCameraMode();
+    }
+
+    private void RefreshCameraMode()
+    {
+        cameraModeLabel.text = zoomCamera.FreeCamera ? "Свободная" : "За котом";
+        cameraModeLock.IsOpen = zoomCamera.FreeCamera;
+        cameraModeLock.color = zoomCamera.FreeCamera ? new Color32(67, 151, 80, 255) : Tomato;
     }
 
     private RectTransform ZoomKey(string sign, int y)
@@ -41,18 +67,27 @@ internal sealed partial class DachaTutorialView
         if (zoomCamera == null) return;
         available &= !RemovalDialogOpen && !warehouse.gameObject.activeSelf && !workbench.gameObject.activeSelf;
         zoomPanel.gameObject.SetActive(available);
-        if (!available) { zoomDragging = false; return; }
-        float scale = Mathf.Clamp(canvas.rect.height / 500f, .55f, 1f);
+        if (!available) { zoomDragging = false; zoomCamera.EndPan(); return; }
+        float scale = Mathf.Clamp(canvas.rect.height / 548f, .55f, 1f);
         zoomPanel.localScale = Vector3.one * scale;
         bool overlapsBuild = buildPanel.gameObject.activeSelf &&
             canvas.rect.height * .5f - PanelHeight * .5f * scale < 74 + buildPanel.rect.height * buildPanel.localScale.y;
         zoomPanel.anchoredPosition = new Vector2(overlapsBuild ? -31 - buildPanel.rect.width * buildPanel.localScale.x : -21, 0);
 
         Vector2 mouse = Input.mousePosition;
+        if (!Application.isFocused) { zoomDragging = false; zoomCamera.EndPan(); return; }
+        if (Input.GetMouseButtonDown(2) && !ContainsHud(mouse)) zoomCamera.BeginPan(mouse);
+        if (Input.GetMouseButton(2)) zoomCamera.PanTo(mouse);
+        else zoomCamera.EndPan();
         zoomCamera.ScrollZoom(Input.GetAxis("Mouse ScrollWheel"));
         if (Input.GetMouseButtonDown(0))
         {
-            if (Contains(zoomPlus, mouse)) zoomCamera.SetZoomLevel(zoomCamera.ZoomLevel + .1f);
+            if (Contains((RectTransform)cameraMode.transform, mouse))
+            {
+                if (EventSystem.current == null || !EventSystem.current.isActiveAndEnabled) ToggleCameraMode();
+                zoomDragging = false;
+            }
+            else if (Contains(zoomPlus, mouse)) zoomCamera.SetZoomLevel(zoomCamera.ZoomLevel + .1f);
             else if (Contains(zoomMinus, mouse)) zoomCamera.SetZoomLevel(zoomCamera.ZoomLevel - .1f);
             else zoomDragging = Contains(zoomTrack, mouse);
         }

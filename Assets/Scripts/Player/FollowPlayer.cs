@@ -20,6 +20,10 @@ public class FollowPlayer : MonoBehaviour
     private float targetZoom = 1f;
     private float zoomVelocity;
     private bool initialized;
+    private Vector3 lastPlayerTarget, travelDirection, dragAnchor;
+    private bool sampledPlayer, waitForPlayerMovement;
+    public bool FreeCamera { get; private set; }
+    public bool IsPanning { get; private set; }
 
     private System.Collections.Generic.IReadOnlyList<Vector2> fence;
     private Vector2 fenceCenter;
@@ -35,6 +39,8 @@ public class FollowPlayer : MonoBehaviour
         initialized = false;
         panVelocity = Vector3.zero;
         view = GetComponent<Camera>();
+        sampledPlayer = false;
+        EndPan();
     }
 
     private void Start()
@@ -48,6 +54,52 @@ public class FollowPlayer : MonoBehaviour
     }
 
     private float GroundHeight() => Terrain.activeTerrain != null ? Terrain.activeTerrain.transform.position.y : 0f;
+
+    public void SetFreeCamera(bool free)
+    {
+        if (FreeCamera == free) return;
+        FreeCamera = free;
+        panVelocity = focusVelocity = Vector3.zero;
+        // При возврате слежение мягко подхватит кота, даже если он сейчас стоит.
+        waitForPlayerMovement = false;
+    }
+
+    private bool GroundPoint(Vector2 screen, out Vector3 point)
+    {
+        point = default;
+        if (view == null) return false;
+        var ray = view.ScreenPointToRay(screen);
+        if (!new Plane(Vector3.up, Vector3.up * GroundHeight()).Raycast(ray, out float distance)) return false;
+        point = ray.GetPoint(distance);
+        return true;
+    }
+
+    public bool BeginPan(Vector2 screen)
+    {
+        IsPanning = GroundPoint(screen, out dragAnchor);
+        if (IsPanning) panVelocity = focusVelocity = Vector3.zero;
+        return IsPanning;
+    }
+
+    public void PanTo(Vector2 screen)
+    {
+        if (!IsPanning || !GroundPoint(screen, out var point)) return;
+        // Точка земли остаётся под курсором: скорость сдвига естественно зависит от приближения.
+        Vector3 delta = dragAnchor - point;
+        delta.y = 0f;
+        transform.position += delta;
+        focus += delta;
+        if (initialHeight > .01f && fence != null) FenceLimits(initialHeight * zoom, true);
+    }
+
+    public void EndPan()
+    {
+        if (IsPanning && !FreeCamera) waitForPlayerMovement = true;
+        IsPanning = false;
+    }
+
+    private void OnDisable() => EndPan();
+    private void OnApplicationFocus(bool focused) { if (!focused) EndPan(); }
 
     // Центральная часть кадра задаёт размер участка. По краям оставляем место для окружения.
     private Vector2 MeasureFootprint(float height)
@@ -108,6 +160,13 @@ public class FollowPlayer : MonoBehaviour
         if (player == null || dt <= 0f) return;
 
         Vector3 target = player.transform.position + focusOffset;
+        Vector3 movement = sampledPlayer ? target - lastPlayerTarget : Vector3.zero;
+        movement.y = 0f;
+        lastPlayerTarget = target;
+        sampledPlayer = true;
+        bool moving = movement.sqrMagnitude > .000004f;
+        if (moving) waitForPlayerMovement = false;
+        travelDirection = Vector3.Lerp(travelDirection, moving ? movement.normalized : Vector3.zero, 1f - Mathf.Exp(-6f * dt));
         bool bounded = initialHeight > .01f && fence != null;
         if (bounded)
         {
@@ -116,18 +175,22 @@ public class FollowPlayer : MonoBehaviour
         }
         float previous = zoom;
         zoom = Mathf.SmoothDamp(zoom, targetZoom, ref zoomVelocity, .13f, Mathf.Infinity, dt);
-        if (fixedFraming && view != null)
+        if ((fixedFraming || FreeCamera || IsPanning || waitForPlayerMovement) && view != null)
         {
-            // Двигаемся вдоль луча к коту, сохраняя исходный наклон и положение кота в кадре.
-            transform.position += (transform.position - target) * (zoom / previous - 1f);
+            // Свободное приближение привязано к центру вида, поэтому движение кота не сдвигает камеру.
+            Vector3 pivot = target;
+            if (FreeCamera || IsPanning || waitForPlayerMovement)
+                if (GroundPoint(view.pixelRect.center, out var centre)) pivot = centre;
+            transform.position += (transform.position - pivot) * (zoom / previous - 1f);
             if (bounded)
             {
                 zoom = Mathf.Min(zoom, Farthest);
                 float height = initialHeight * zoom;
-                var delta = transform.position - target;
+                var delta = transform.position - pivot;
                 if (delta.y > .01f) transform.position += delta * ((GroundHeight() + height - transform.position.y) / delta.y);
             }
-            PanAtEdge(target, dt);
+            if (!FreeCamera && !IsPanning && !waitForPlayerMovement)
+                PanAtEdge(target + travelDirection * Mathf.Lerp(.25f, .9f, ZoomLevel), dt);
             if (bounded) FenceLimits(initialHeight * zoom, true);
             return;
         }
@@ -146,18 +209,21 @@ public class FollowPlayer : MonoBehaviour
 
     private void PanAtEdge(Vector3 target, float dt)
     {
-        // В пределах внутренней области экрана камера стоит на месте.
+        // Вблизи кота держим ближе к центру; издалека даём больше свободы внутри кадра.
+        var near = new Rect(.35f, .35f, .30f, .32f);
+        var safe = new Rect(Vector2.Lerp(safeViewport.position, near.position, ZoomLevel),
+            Vector2.Lerp(safeViewport.size, near.size, ZoomLevel));
         Vector3 viewport = view.WorldToViewportPoint(target);
-        Vector2 edge = new Vector2(Mathf.Clamp(viewport.x, safeViewport.xMin, safeViewport.xMax),
-            Mathf.Clamp(viewport.y, safeViewport.yMin, safeViewport.yMax));
-        if (viewport.z > 0f && safeViewport.Contains((Vector2)viewport))
+        Vector2 edge = new Vector2(Mathf.Clamp(viewport.x, safe.xMin, safe.xMax),
+            Mathf.Clamp(viewport.y, safe.yMin, safe.yMax));
+        if (viewport.z > 0f && safe.Contains((Vector2)viewport))
         {
             panVelocity = Vector3.zero;
             return;
         }
 
         // Сдвиг по горизонтальной плоскости на уровне кота сохраняет высоту и угол камеры.
-        Ray ray = view.ViewportPointToRay(viewport.z > 0f ? edge : safeViewport.center);
+        Ray ray = view.ViewportPointToRay(viewport.z > 0f ? edge : safe.center);
         if (!new Plane(Vector3.up, target).Raycast(ray, out float distance)) return;
         Vector3 delta = target - ray.GetPoint(distance);
         delta.y = 0f;
@@ -167,7 +233,7 @@ public class FollowPlayer : MonoBehaviour
             return;
         }
         transform.position = Vector3.SmoothDamp(transform.position, transform.position + delta,
-            ref panVelocity, 0.24f, Mathf.Infinity, dt);
+            ref panVelocity, Mathf.Lerp(.28f, .18f, ZoomLevel), Mathf.Infinity, dt);
     }
 
     public void ScrollZoom(float scroll) =>

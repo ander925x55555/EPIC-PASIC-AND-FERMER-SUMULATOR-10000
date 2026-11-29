@@ -107,7 +107,14 @@ internal sealed partial class DachaTutorialView
 
         bool skipTitle = openFlowersAfterReload;
         openFlowersAfterReload = false;
-        ShowSessionPage(skipTitle ? SessionPage.Playing : SessionPage.Title);
+        var launch = MenuLaunch.Consume();
+        ShowSessionPage(skipTitle || launch != MenuStartMode.None ? SessionPage.Playing : SessionPage.Title);
+        if (launch == MenuStartMode.LoadGame && !tutorial.TryLoadProgress())
+        {
+            ShowSessionPage(SessionPage.Title);
+            sessionDetail.text = "Не удалось загрузить сохранение. Можно начать новую игру.";
+            UISoundPlayer.Play(UISoundCue.Error);
+        }
         RefreshSessionMenu(false);
     }
 
@@ -209,6 +216,14 @@ internal sealed partial class DachaTutorialView
     private void ReloadSession()
     {
         if (reloading) return;
+        if (sessionPage == SessionPage.ReturnToTitle && Application.CanStreamedLevelBeLoaded(MenuLaunch.MenuScene))
+        {
+            reloading = true;
+            ReleaseSessionPause();
+            MenuLaunch.Clear();
+            SceneManager.LoadScene(MenuLaunch.MenuScene);
+            return;
+        }
         int buildIndex = SceneManager.GetActiveScene().buildIndex;
         if (buildIndex < 0)
         {

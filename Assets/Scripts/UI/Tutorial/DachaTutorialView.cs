@@ -7,7 +7,7 @@ internal sealed partial class DachaTutorialView
 {
     private const int ChoiceWidth = 420;
     private const int PromptWidth = 380;
-    private const int BalanceWidth = 106;
+    private const int BalanceWidth = 144;
     private const int ClockWidth = 168;
     private static readonly Color Gold = new Color32(255, 224, 138, 255);
     private static readonly Color GoldInk = new Color32(83, 65, 37, 255);
@@ -21,12 +21,8 @@ internal sealed partial class DachaTutorialView
     private readonly Canvas targetCanvas;
     private readonly DachaClock clock;
     private readonly RectTransform root, choice, prompt, toolbar, balance, buildPanel, clockPanel;
-    private readonly RectTransform carryPanel, warehouse, warehouseClose;
-    private readonly Image warehouseBackdrop;
-    private readonly Image[] combSlots = new Image[DachaShed.CombCapacity];
-    private readonly Image[] jarSlots = new Image[DachaShed.JarCapacity];
-    private readonly Button openWorkbench;
-    private readonly TextMeshProUGUI carryAmount, storedAmount, jarAmount, warehouseNote;
+    private readonly RectTransform carryPanel;
+    private readonly TextMeshProUGUI carryAmount;
     private readonly TextMeshProUGUI clockFace, clockPhase;
     private readonly Image backdrop, buildToggle;
     private Image buildToggleFrame;
@@ -84,11 +80,17 @@ internal sealed partial class DachaTutorialView
         carryPanel = Panel("Соты у кота", Vector2.zero, Vector2.zero, new Vector2(22, 73), 172, 33);
         carryAmount = Text(carryPanel, "", 8, 0, 156, 33, 14, Headline, true, TextAlignmentOptions.Center);
 
-        balance = Rect(root, "Баланс", TopRight, TopRight, new Vector2(-21, -22), new Vector2(BalanceWidth, 45));
-        Rounded(Fill(balance, Border));
-        Rounded(Fill(Box(balance, "Фон баланса", 1, 1, BalanceWidth - 2, 43), Gold));
-        Picture(Box(balance, "Монета", 11, 13, 18, 18), "Монета", GoldInk);
-        wallet = Text(balance, "0 мон.", 38, 0, 58, 45, 15, GoldInk, true);
+        balance = Rect(root, "Баланс", TopRight, TopRight, new Vector2(-21, -22), new Vector2(BalanceWidth, 52));
+        Rounded(Fill(balance, new Color32(177, 123, 48, 255)));
+        Rounded(Fill(Box(balance, "Фон баланса", 1, 1, BalanceWidth - 2, 50), Paper));
+        Rounded(Fill(Box(balance, "Блик по краю", 7, 2, BalanceWidth - 14, 2), new Color32(255, 234, 173, 255)));
+        var coin = Box(balance, "Монета · медовая ячейка", 10, 11, 31, 31).gameObject.AddComponent<CoinBadgeGraphic>();
+        coin.raycastTarget = false;
+        wallet = Text(balance, "0", 50, 3, BalanceWidth - 59, 29, 20, GoldInk, true);
+        // Сумма остаётся внутри карточки и при нескольких разрядах, без переноса строки.
+        wallet.enableAutoSizing = true; wallet.fontSizeMin = 13; wallet.fontSizeMax = 20;
+        wallet.textWrappingMode = TextWrappingModes.NoWrap;
+        Text(balance, "Монеты", 50, 30, BalanceWidth - 59, 16, 11, Muted);
 
         clockPanel = Panel("Время суток", TopRight, TopRight, new Vector2(-21, -22), ClockWidth, 52);
         clockFace = Text(clockPanel, "", 15, 5, ClockWidth - 30, 22, 15, Headline, true);
@@ -106,70 +108,7 @@ internal sealed partial class DachaTutorialView
         buildHint = Text(buildPanel, "", 19, 45, 254, 43, 13, Muted, alignment: TextAlignmentOptions.TopLeft);
         buildHint.textWrappingMode = TextWrappingModes.Normal;
 
-        var veil = Rect(root, "Фон склада", Center, Center, Vector2.zero, Vector2.zero);
-        veil.anchorMin = Vector2.zero;
-        veil.anchorMax = Vector2.one;
-        warehouseBackdrop = Fill(veil, new Color32(57, 39, 29, 128), true);
-        warehouse = Panel("Склад сарая", Center, Center, Vector2.zero, 437, 280);
-        Heading(warehouse, "Склад сарая", 19, 13, 327, 35);
-        warehouseClose = Box(warehouse, "Закрыть склад", 385, 15, 33, 32);
-        var closeFace = Fill(warehouseClose, ToolIdle, true);
-        Text(warehouseClose, "×", 0, 0, 33, 32, 23, Headline, true, TextAlignmentOptions.Center);
-        AddButton(closeFace).onClick.AddListener(CloseWarehouse);
-
-        storedAmount = Text(warehouse, "", 21, 57, 395, 22, 15, Ink, true);
-        for (int i = 0; i < combSlots.Length; i++)
-            combSlots[i] = MakeSlot("Сота", i, 83);
-        jarAmount = Text(warehouse, "", 21, 132, 395, 22, 15, Muted, true);
-        for (int i = 0; i < jarSlots.Length; i++)
-            jarSlots[i] = MakeSlot("Банка", i, 158);
-        warehouseNote = Text(warehouse, "", 21, 197, 395, 24, 14, Muted);
-        openWorkbench = WorkshopButton(warehouse, "К столу для мёда", 21, 232, 395, 34, OpenWorkbench, honey: true);
-        CloseWarehouse();
-    }
-
-    private Image MakeSlot(string name, int index, int y)
-    {
-        var cell = Box(warehouse, name + " " + (index + 1), 21 + 40 * index, y, 30, 30);
-        Fill(cell, Rule);
-        return Fill(Box(cell, "Содержимое", 1, 1, 28, 28), ToolIdle);
-    }
-
-    public void OpenWarehouse(int deposited)
-    {
-        warehouse.gameObject.SetActive(true);
-        warehouseBackdrop.gameObject.SetActive(true);
-        RefreshWarehouseStock();
-        warehouseNote.text = tutorial.CarriedCombs > 0
-            ? $"Склад полон. У кота осталось {tutorial.CarriedCombs}."
-            : deposited > 0 ? "Соты сложены."
-            : tutorial.OrderDelivered ? "Из одной соты получится одна банка мёда."
-            : "Отсюда компьютер берёт соты для заказов.";
-    }
-
-    private void RefreshWarehouseStock()
-    {
-        int total = tutorial.StoredCombs;
-        storedAmount.text = $"Соты · {total}/{DachaShed.CombCapacity}";
-        for (int i = 0; i < combSlots.Length; i++)
-            combSlots[i].color = i < total ? Gold : ToolIdle;
-        var jars = tutorial.Shed.Jars;
-        jarAmount.text = $"Банки · {jars.TotalCount}/{DachaShed.JarCapacity}";
-        int slot = 0;
-        foreach (var hive in choices)
-        {
-            int count = jars.CountFor(hive.Bed);
-            for (int i = 0; i < count; i++) jarSlots[slot++].color = DecorationColor(hive.Bed);
-        }
-        while (slot < jarSlots.Length) jarSlots[slot++].color = ToolIdle;
-        openWorkbench.gameObject.SetActive(tutorial.OrderDelivered);
-    }
-
-    private void CloseWarehouse()
-    {
-        warehouse.gameObject.SetActive(false);
-        warehouseBackdrop.gameObject.SetActive(false);
-        closedModalFrame = Time.frameCount;
+        BuildWarehouse();
     }
 
     public void Configure(DachaTutorial tutorial, HoneyHive[] hives)
@@ -256,8 +195,9 @@ internal sealed partial class DachaTutorialView
         FitHud(hiveCard);
         if (RemovalDialogOpen) FitRemovalCard();
         RefreshWorkbench();
+        if (warehouse.gameObject.activeInHierarchy) RefreshWarehouseStock();
         RefreshClock();
-        wallet.text = $"{coins} мон.";
+        wallet.text = coins.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", " ");
         (string heading, string detail) = step switch
         {
             DachaTutorial.Step.PlaceBed => ("Поставь первую клумбу", placementHint),
@@ -402,6 +342,8 @@ internal sealed partial class DachaTutorialView
         if (warehouse.gameObject.activeInHierarchy)
         {
             if (Contains(warehouseClose, cursor)) CloseWarehouse();
+            else if (Contains((RectTransform)warehouseNext.transform, cursor)) SetWarehousePage(1);
+            else if (Contains((RectTransform)warehousePrevious.transform, cursor)) SetWarehousePage(0);
             else if (openWorkbench.interactable && Contains((RectTransform)openWorkbench.transform, cursor))
                 OpenWorkbench();
             return;
@@ -440,7 +382,9 @@ internal sealed partial class DachaTutorialView
     }
 
     public bool ContainsHud(Vector2 cursor) =>
-        SessionBlocksInput || RemovalDialogOpen || zoomDragging || (zoomPanel != null && Contains(zoomPanel, cursor)) || Contains(menuToggle, cursor) || closedModalFrame == Time.frameCount ||
+        SessionBlocksInput || RemovalDialogOpen || zoomDragging || (zoomCamera != null && zoomCamera.IsPanning) ||
+        (cameraMode != null && Contains((RectTransform)cameraMode.transform, cursor)) ||
+        (zoomPanel != null && Contains(zoomPanel, cursor)) || Contains(menuToggle, cursor) || closedModalFrame == Time.frameCount ||
         workbench.gameObject.activeInHierarchy ||
         warehouse.gameObject.activeInHierarchy || Contains(carryPanel, cursor) ||
         Contains(prompt, cursor) || Contains(toolbar, cursor) || Contains(balance, cursor) || Contains(choice, cursor) ||
@@ -455,6 +399,7 @@ internal sealed partial class DachaTutorialView
         ReleaseSessionPause();
         if (sessionLayer != null) Object.Destroy(sessionLayer.gameObject);
         workbenchPreview?.Dispose();
+        warehousePreview?.Dispose();
         if (root != null) Object.Destroy(root.gameObject);
         Object.Destroy(rounded.texture);
         Object.Destroy(rounded);

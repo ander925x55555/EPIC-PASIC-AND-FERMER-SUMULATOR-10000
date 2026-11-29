@@ -149,6 +149,7 @@ internal sealed partial class DachaTutorialView
     {
         if (!tutorial.OrderDelivered) return;
         warehouse.gameObject.SetActive(false);
+        warehousePreview?.SetOpen(false);
         workbench.gameObject.SetActive(true);
         workbenchPreview ??= new HoneyWorkbenchPreview(tutorial.Shed);
         workbenchPreview.SetOpen(true);
@@ -164,6 +165,7 @@ internal sealed partial class DachaTutorialView
         workbench.gameObject.SetActive(false);
         closedModalFrame = Time.frameCount;
         warehouse.gameObject.SetActive(true);
+        warehousePreview?.SetOpen(true);
         warehouseNote.text = "Готовый мёд можно продать на компьютере.";
         RefreshWarehouseStock();
     }

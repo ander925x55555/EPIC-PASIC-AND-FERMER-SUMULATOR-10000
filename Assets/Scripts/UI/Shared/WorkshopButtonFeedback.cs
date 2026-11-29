@@ -20,6 +20,7 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
     private Color accent;
     private float highlight;
     private float scale = 1f;
+    private bool wasHovered;
 
     internal static void Attach(Image face, Color accent, Selectable control = null, Graphic alternateTarget = null)
     {
@@ -42,6 +43,9 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
         bool canInteract = control == null || (control.isActiveAndEnabled && control.IsInteractable());
         var target = canInteract ? TargetUnderMouse(raycaster) : null;
         bool hovered = target != null && (target == gameObject || target == alternateTarget);
+        if (hovered && !wasHovered) UISoundPlayer.Play(UISoundCue.Hover);
+        if (hovered && Input.GetMouseButtonDown(0)) UISoundPlayer.Play(UISoundCue.Click);
+        wasHovered = hovered;
         bool pressed = hovered && Input.GetMouseButton(0);
         float step = 1f - Mathf.Exp(-23f * Time.unscaledDeltaTime);
         float nextHighlight = Damp(highlight, hovered ? 1f : 0f, step);
@@ -80,6 +84,7 @@ internal sealed class WorkshopButtonFeedback : BaseMeshEffect
     protected override void OnDisable()
     {
         highlight = 0f;
+        wasHovered = false;
         scale = 1f;
         if (hoverArt != null) hoverArt.canvasRenderer.SetAlpha(0f);
         if (growsOnHover) transform.localScale = Vector3.one;

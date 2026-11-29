@@ -11,6 +11,7 @@ public sealed class DachaShed : MonoBehaviour, IInteractable
     // Порядок готовых банок совпадает с порядком стартовых сортов в DachaTutorial.
     [SerializeField] private GameObject[] jarModels;
     [SerializeField] private Material jarGlass;
+    [SerializeField] private GameObject shelvesModel;
 
     internal HoneyStock Stock { get; } = new HoneyStock(CombCapacity);
     internal HoneyStock Jars { get; } = new HoneyStock(JarCapacity);
@@ -18,6 +19,7 @@ public sealed class DachaShed : MonoBehaviour, IInteractable
     internal GameObject WorkbenchModel => workbenchModel;
     internal GameObject CombModel => combModel;
     internal Material JarGlass => jarGlass;
+    internal GameObject ShelvesModel => shelvesModel;
     internal event Action<int> Opened;
 
     internal GameObject JarModel(int index) => jarModels[index];

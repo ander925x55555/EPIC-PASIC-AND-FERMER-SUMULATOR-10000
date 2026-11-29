@@ -11,13 +11,22 @@ public class BuildingsInteracting : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (camera == null) return;
+        if (camera == null)
+        {
+            SetHighlight(null);
+            return;
+        }
         if (ComputerOrdersScreen.BlocksGameInput || (tutorial != null && tutorial.BlocksWorldInteraction))
         {
             SetHighlight(null);
             return;
         }
-        if (TryGetComponent<PlayerMove>(out var player) && player.BlocksRestInteraction) return;
+        if (TryGetComponent<PlayerMove>(out var player) && player.BlocksRestInteraction)
+        {
+            // При посадке/подъёме луч временно не обновляется. Убираем прошлую обводку сразу.
+            SetHighlight(null);
+            return;
+        }
         HandlePointer(camera.ScreenPointToRay(Input.mousePosition), Input.GetMouseButtonDown(1));
     }
 
