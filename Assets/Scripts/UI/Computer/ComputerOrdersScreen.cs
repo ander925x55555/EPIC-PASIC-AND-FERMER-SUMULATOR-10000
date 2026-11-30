@@ -107,6 +107,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         ShowPage(Page.Orders);
         Refresh();
         FitToScreen();
+        UISoundPlayer.Play(UISoundCue.Open);
     }
 
     private void Update()
@@ -147,6 +148,7 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
 
     private void Close()
     {
+        if (activeScreen == this) UISoundPlayer.Play(UISoundCue.Close);
         if (activeScreen == this) { activeScreen = null; lastCloseFrame = Time.frameCount; }
         visitor = null;
         if (overlay != null) overlay.gameObject.SetActive(false);
@@ -397,8 +399,12 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
     private void BuyUpgrade(DachaMarket.Upgrade upgrade)
     {
         if (activeScreen != this || tutorial == null) return;
-        if (!tutorial.Market.TryBuyUpgrade(upgrade, player)) return;
-        Refresh();
+        if (!tutorial.Market.TryBuyUpgrade(upgrade, player))
+        {
+            UISoundPlayer.Play(UISoundCue.Error); 
+            return;
+        }
+        UISoundPlayer.Play(UISoundCue.Confirm); 
     }
 
     private void BuildFirstStageResult()
@@ -500,9 +506,16 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
     {
         if (activeScreen != this) return;
         int before = tutorial.Market.Coins;
-        if (!tutorial.Market.TryDeliver(order)) return;
+        if (!tutorial.Market.TryDeliver(order))
+        {
+            UISoundPlayer.Play(UISoundCue.Error);
+            return;
+        }
+
         int reward = tutorial.Market.Coins - before;
         lastDelivery = $"Заказ выполнен · +{reward} мон.";
+
+        UISoundPlayer.Play(UISoundCue.Confirm); 
         Refresh();
     }
 
@@ -520,8 +533,14 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
         if (activeScreen != this || flowers == null) return;
         var market = tutorial.Market;
         int price = market.CombSalePrice(flowers);
-        if (!market.TrySellComb(flowers)) return;
+        if (!market.TrySellComb(flowers))
+        {
+            UISoundPlayer.Play(UISoundCue.Error);
+            return;
+        }
         lastSale = $"Сота · {flowers.FlowerName} · +{price} мон.";
+
+        UISoundPlayer.Play(UISoundCue.Confirm);
         Refresh();
     }
 
@@ -529,15 +548,27 @@ public sealed class ComputerOrdersScreen : MonoBehaviour, IInteractable
     {
         if (activeScreen != this || flowers == null) return;
         var market = tutorial.Market;
-        int price = market.JarSalePrice(flowers);
-        if (!market.TrySellJar(flowers)) return;
-        lastSale = $"Банка · {flowers.FlowerName} · +{price} мон.";
+        int price = market.CombSalePrice(flowers);
+        if (!market.TrySellComb(flowers))
+        {
+            UISoundPlayer.Play(UISoundCue.Error);
+            return;
+        }
+        lastSale = $"Сота · {flowers.FlowerName} · +{price} мон.";
+
+        UISoundPlayer.Play(UISoundCue.Confirm); 
         Refresh();
     }
 
     private void Buy(DachaMarket.Product product)
     {
-        if (activeScreen != this || !tutorial.Market.TryBuy(product)) return;
+        if (activeScreen != this) return;
+        if (!tutorial.Market.TryBuy(product))
+        {
+            UISoundPlayer.Play(UISoundCue.Error); 
+            return;
+        }
+        UISoundPlayer.Play(UISoundCue.Confirm); 
         Refresh();
     }
 

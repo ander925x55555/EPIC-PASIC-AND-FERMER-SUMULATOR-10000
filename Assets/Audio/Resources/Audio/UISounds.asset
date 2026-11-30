@@ -15,23 +15,23 @@ MonoBehaviour:
   outputGroup: {fileID: 76144959973297031, guid: 69bdcd240d89c8f45bfae61fe9f7031d, type: 2}
   volume: 1
   hover:
-    clip: {fileID: 0}
-    volume: 0.35
+    clip: {fileID: 8300000, guid: 9c93b080cd1fbf645ad185e7e4e1af2f, type: 3}
+    volume: 0.5
   click:
-    clip: {fileID: 0}
-    volume: 0.7
+    clip: {fileID: 8300000, guid: 703fb524fab2b9541a9a7590f0ba777f, type: 3}
+    volume: 0.056
   confirm:
-    clip: {fileID: 0}
-    volume: 0.7
+    clip: {fileID: 8300000, guid: ef6c94ab469abee46a27a46a8eef6388, type: 3}
+    volume: 0.12
   back:
-    clip: {fileID: 0}
-    volume: 0.7
+    clip: {fileID: 8300000, guid: 2027f60c6f4c2a54d85fe480adf08cbd, type: 3}
+    volume: 0.155
   open:
-    clip: {fileID: 0}
-    volume: 0.7
+    clip: {fileID: 8300000, guid: 038d127fd8ee63b42b5d927bced2def9, type: 3}
+    volume: 0.261
   close:
-    clip: {fileID: 0}
-    volume: 0.7
+    clip: {fileID: 8300000, guid: 92628f6c09b0c5a49b2af1393b14e48c, type: 3}
+    volume: 0.282
   error:
-    clip: {fileID: 0}
-    volume: 0.7
+    clip: {fileID: 8300000, guid: 39d0dea09814f4844a8c747a4203f76d, type: 3}
+    volume: 0.289
